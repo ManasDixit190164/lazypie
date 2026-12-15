@@ -50,4 +50,8 @@ function slide() {
   }
   return a;
 }
-module.exports = { shuffle, winner, bot, sudoku, near, slide };
+function memoryDeck() {
+  const snacks = ['🍉', '🌶️', '🥭', '🍩', '🍒', '🥝', '🥨', '🍋'];
+  return shuffle([...snacks, ...snacks]);
+}
+module.exports = { memoryDeck, shuffle, winner, bot, sudoku, near, slide };

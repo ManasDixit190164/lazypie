@@ -9,7 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { shuffle, winner, bot, sudoku, near, slide } from './logic';
+import { memoryDeck, shuffle, winner, bot, sudoku, near, slide } from './logic';
 const ink = '#26223e',
   cream = '#fff9ed',
   orange = '#ff9863',
@@ -145,9 +145,7 @@ function Tic() {
   );
 }
 function Match() {
-  const [deck] = useState(() =>
-      shuffle([...'🍉🌶️🥭🍩🍒🥝🥨🍋🍉🌶️🥭🍩🍒🥝🥨🍋']),
-    ),
+  const [deck] = useState(memoryDeck),
     [open, show] = useState([]),
     [done, save] = useState([]),
     [moves, count] = useState(0);
@@ -160,7 +158,7 @@ function Match() {
   return (
     <>
       <T>
-        {done.length === 16
+        {done.length === deck.length
           ? 'All matched!  '
           : done.length / 2 + ' / 8 pairs    '}
         {moves} turns

@@ -29,3 +29,9 @@ test('boards are solvable', () => {
   }
   expect(near(2, 3)).toBe(false);
 });
+test('a deck contains two complete copies of each snack', () => {
+  const deck = require('../logic').memoryDeck();
+  expect(deck).toHaveLength(16);
+  for (const snack of ['🍉', '🌶️', '🥭', '🍩', '🍒', '🥝', '🥨', '🍋'])
+    expect(deck.filter(card => card === snack)).toHaveLength(2);
+});

@@ -6,6 +6,7 @@ import {
   ScrollView,
   BackHandler,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { shuffle, winner, bot, sudoku, near, slide } from './logic';
@@ -422,6 +423,22 @@ export default function App() {
               <T size={12}>
                 No account, ads or tracking. Leaving a game clears the round.
               </T>
+              <Text
+                accessibilityRole="link"
+                style={{
+                  color: ink,
+                  textDecorationLine: 'underline',
+                  paddingVertical: 12,
+                }}
+                onPress={() =>
+                  Alert.alert(
+                    'Privacy policy',
+                    'LazyPie version 1.0 works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.',
+                  )
+                }
+              >
+                Privacy policy
+              </Text>
             </>
           ) : (
             <>

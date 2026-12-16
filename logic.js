@@ -50,8 +50,27 @@ function slide() {
   }
   return a;
 }
+const snackNames = {
+  '🍉': 'Melon',
+  '🌶️': 'Chili',
+  '🥭': 'Mango',
+  '🍩': 'Donut',
+  '🍒': 'Cherries',
+  '🥝': 'Kiwi',
+  '🥨': 'Pretzel',
+  '🍋': 'Lemon',
+};
 function memoryDeck() {
-  const snacks = ['🍉', '🌶️', '🥭', '🍩', '🍒', '🥝', '🥨', '🍋'];
+  const snacks = Object.keys(snackNames);
   return shuffle([...snacks, ...snacks]);
 }
-module.exports = { memoryDeck, shuffle, winner, bot, sudoku, near, slide };
+module.exports = {
+  snackNames,
+  memoryDeck,
+  shuffle,
+  winner,
+  bot,
+  sudoku,
+  near,
+  slide,
+};

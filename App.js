@@ -9,7 +9,16 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { memoryDeck, shuffle, winner, bot, sudoku, near, slide } from './logic';
+import {
+  snackNames,
+  memoryDeck,
+  shuffle,
+  winner,
+  bot,
+  sudoku,
+  near,
+  slide,
+} from './logic';
 const ink = '#26223e',
   cream = '#fff9ed',
   orange = '#ff9863',
@@ -51,7 +60,7 @@ function Button({ children, onPress, bg = ink, style, label }) {
     </Pressable>
   );
 }
-function Grid({ n, a, tap, color, size = 30 }) {
+function Grid({ n, a, tap, color, size = 30, describe, renderFace }) {
   return (
     <View
       style={{
@@ -75,7 +84,12 @@ function Grid({ n, a, tap, color, size = 30 }) {
           }}
         >
           <Button
-            label={'Cell ' + (i + 1) + ', ' + (v || 'blank')}
+            label={
+              'Cell ' +
+              (i + 1) +
+              ', ' +
+              (describe ? describe(v, i) : v || 'blank')
+            }
             style={{
               flex: 1,
               width: '100%',
@@ -85,7 +99,7 @@ function Grid({ n, a, tap, color, size = 30 }) {
             bg={color(i)}
             onPress={() => tap(i)}
           >
-            <T size={size}>{v || ''}</T>
+            {renderFace ? renderFace(v) : <T size={size}>{v || ''}</T>}
           </Button>
         </View>
       ))}
@@ -144,6 +158,23 @@ function Tic() {
     </>
   );
 }
+function snackFace(symbol) {
+  if (symbol === '?') return <T size={30}>?</T>;
+  return (
+    <>
+      <Text style={{ fontSize: 26, color: ink }} maxFontSizeMultiplier={1.15}>
+        {symbol}
+      </Text>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={{ fontSize: 12, fontWeight: '800', color: ink, maxWidth: '96%' }}
+      >
+        {snackNames[symbol]}
+      </Text>
+    </>
+  );
+}
 function Match() {
   const [deck] = useState(memoryDeck),
     [open, show] = useState([]),
@@ -155,16 +186,33 @@ function Match() {
       return () => clearTimeout(id);
     }
   }, [open]);
+  const total = deck.length / 2;
+  const won = done.length === deck.length;
+  const score =
+    done.length / 2 +
+    ' / ' +
+    total +
+    ' pairs · ' +
+    moves +
+    (moves === 1 ? ' turn' : ' turns');
   return (
     <>
-      <T>
-        {done.length === deck.length
-          ? 'All matched!  '
-          : done.length / 2 + ' / 8 pairs    '}
-        {moves} turns
-      </T>
+      <View
+        accessibilityLiveRegion="polite"
+        accessible
+        accessibilityLabel={(won ? 'All matched! ' : '') + score}
+      >
+        {won && <T size={24}>All matched!</T>}
+        <T>{score}</T>
+      </View>
       <Grid
         n={4}
+        renderFace={snackFace}
+        describe={(v, i) =>
+          v === '?'
+            ? 'face down'
+            : snackNames[v] + (done.includes(i) ? ', matched' : ', face up')
+        }
         a={deck.map((v, i) => (done.includes(i) || open.includes(i) ? v : '?'))}
         color={i => (done.includes(i) ? mint : open.includes(i) ? cream : pink)}
         tap={i => {
@@ -343,7 +391,13 @@ const games = [
   ['Daily Word', 'A fresh scramble every day', orange, 'Aa', Word],
   ['Tic-Tac-Toe', 'Solo or pass and play', mint, 'XO', Tic],
   ['Sudoku', 'Classic 9 × 9', purple, '9', Sudoku],
-  ['Memory Match', 'Find eight snack pairs', pink, '♥', Match],
+  [
+    'Memory Match',
+    `Find ${Object.keys(snackNames).length} snack pairs`,
+    pink,
+    '♥',
+    Match,
+  ],
   ['Slide Eight', 'Put the tiles in order', sun, '↔', Slide],
 ];
 export default function App() {

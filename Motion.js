@@ -214,3 +214,50 @@ export function Reveal({ children, delay = 0 }) {
     </Animated.View>
   );
 }
+
+export function useMotionEnabled() {
+  return useContext(Motion);
+}
+
+// A single native clock drives the whole scene, without per-frame JS work.
+export function useDrift(active) {
+  const enabled = useMotionEnabled();
+  const phase = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!enabled || !active) {
+      phase.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.timing(phase, {
+        toValue: 1,
+        duration: 12000,
+        easing: Easing.linear,
+        isInteraction: false,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [phase, enabled, active]);
+  return phase;
+}
+export function usePressScale() {
+  const enabled = useMotionEnabled();
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!enabled) scale.setValue(1);
+    return () => scale.stopAnimation();
+  }, [enabled, scale]);
+  const spring = toValue => {
+    if (enabled)
+      Animated.spring(scale, {
+        toValue,
+        stiffness: 370,
+        damping: 25,
+        mass: 0.7,
+        useNativeDriver: true,
+      }).start();
+  };
+  return { scale, onPressIn: () => spring(0.972), onPressOut: () => spring(1) };
+}

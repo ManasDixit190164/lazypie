@@ -18,7 +18,10 @@ test('Memory Match hides misses, names every snack, wins once at eight pairs and
     await act(async () => {
       tree = Renderer.create(<App />);
     });
-    const buttons = () => tree.root.findAll(n => n.type.name === 'Button');
+    const buttons = () =>
+      tree.root.findAll(
+        n => n.type.name === 'Button' || n.type.name === 'GameCard',
+      );
     const press = async i => {
       await act(() => {
         buttons()[i].props.onPress();

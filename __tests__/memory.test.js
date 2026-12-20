@@ -15,7 +15,7 @@ test('Memory Match hides misses, names every snack, wins once at eight pairs and
   jest.useFakeTimers();
   let tree;
   try {
-    await act(() => {
+    await act(async () => {
       tree = Renderer.create(<App />);
     });
     const buttons = () => tree.root.findAll(n => n.type.name === 'Button');

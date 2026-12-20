@@ -1,3 +1,4 @@
+import { Launch, Reveal } from './Motion';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -47,7 +48,8 @@ function Button({ children, onPress, bg = ink, style, label }) {
           backgroundColor: bg,
           borderRadius: 15,
           padding: 13,
-          opacity: pressed ? 0.65 : 1,
+          opacity: pressed ? 0.8 : 1,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
         },
         style,
       ]}
@@ -414,98 +416,116 @@ export default function App() {
   const [title, , color, , Game] = games[id] || [];
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: cream }}>
-        <StatusBar barStyle="dark-content" />
-        <ScrollView
-          contentContainerStyle={{
-            width: '100%',
-            maxWidth: 490,
-            alignSelf: 'center',
-            padding: 19,
-            gap: 16,
-          }}
-        >
-          {!Game ? (
-            <>
-              <View style={{ ...row, justifyContent: 'space-between' }}>
-                <T size={39} style={{ letterSpacing: -2 }}>
-                  LazyPie
-                </T>
-                <T size={12}>● OFFLINE</T>
-              </View>
-              <T size={14} style={{ letterSpacing: 3 }}>
-                MINI GAMES
-              </T>
-              {games.map(([name, sub, bg, icon], i) => (
-                <Button
-                  key={name}
-                  bg={bg}
-                  onPress={() => go(i)}
-                  style={{
-                    ...row,
-                    borderWidth: 2,
-                    borderColor: ink,
-                    borderBottomWidth: 5,
-                    borderRadius: 23,
-                    paddingVertical: i ? 16 : 25,
-                    gap: 13,
-                  }}
-                >
-                  <View
+      <Launch>
+        <SafeAreaView style={{ flex: 1, backgroundColor: cream }}>
+          <StatusBar barStyle="dark-content" />
+          <ScrollView
+            key={id}
+            contentContainerStyle={{
+              width: '100%',
+              maxWidth: 490,
+              alignSelf: 'center',
+              padding: 19,
+              gap: 16,
+            }}
+          >
+            {!Game ? (
+              <>
+                <View style={{ ...row, justifyContent: 'space-between' }}>
+                  <T size={39} style={{ letterSpacing: -2 }}>
+                    LazyPie
+                  </T>
+                  <T
+                    size={12}
                     style={{
-                      ...center,
-                      width: 53,
-                      height: 53,
-                      backgroundColor: cream,
-                      borderRadius: 16,
-                      borderWidth: 2,
-                      borderColor: ink,
-                      transform: [{ rotate: i % 2 ? '7deg' : '-7deg' }],
+                      backgroundColor: mint,
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 18,
                     }}
                   >
-                    <T size={25}>{icon}</T>
+                    ● OFFLINE
+                  </T>
+                </View>
+                <T size={14} style={{ letterSpacing: 3 }}>
+                  MINI GAMES
+                </T>
+                {games.map(([name, sub, bg, icon], i) => (
+                  <Reveal key={name} delay={i * 45}>
+                    <Button
+                      bg={bg}
+                      onPress={() => go(i)}
+                      style={{
+                        ...row,
+                        borderWidth: 2,
+                        borderColor: ink,
+                        borderBottomWidth: 5,
+                        borderRadius: 23,
+                        paddingVertical: i ? 16 : 25,
+                        gap: 13,
+                      }}
+                    >
+                      <View
+                        style={{
+                          ...center,
+                          width: 53,
+                          height: 53,
+                          backgroundColor: cream,
+                          borderRadius: 16,
+                          borderWidth: 2,
+                          borderColor: ink,
+                          transform: [{ rotate: i % 2 ? '7deg' : '-7deg' }],
+                        }}
+                      >
+                        <T size={25}>{icon}</T>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <T size={21}>{name}</T>
+                        <T size={13}>{sub}</T>
+                      </View>
+                      <T size={25}>›</T>
+                    </Button>
+                  </Reveal>
+                ))}
+                <T size={12}>
+                  No account, ads or tracking. Leaving a game clears the round.
+                </T>
+                <Text
+                  accessibilityRole="link"
+                  style={{
+                    color: ink,
+                    textDecorationLine: 'underline',
+                    paddingVertical: 12,
+                  }}
+                  onPress={() =>
+                    Alert.alert(
+                      'Privacy policy',
+                      'LazyPie works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.',
+                    )
+                  }
+                >
+                  Privacy policy
+                </Text>
+              </>
+            ) : (
+              <>
+                <View style={{ ...row, justifyContent: 'space-between' }}>
+                  <Button onPress={() => go(-1)}>‹ Games</Button>
+                  <Button bg={color} onPress={() => reset(round + 1)}>
+                    {id === 0 ? 'Restart' : 'New round'}
+                  </Button>
+                </View>
+                <T size={34}>{title}</T>
+                <Reveal key={round}>
+                  <View style={{ gap: 16 }}>
+                    <Game />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <T size={21}>{name}</T>
-                    <T size={13}>{sub}</T>
-                  </View>
-                  <T size={25}>›</T>
-                </Button>
-              ))}
-              <T size={12}>
-                No account, ads or tracking. Leaving a game clears the round.
-              </T>
-              <Text
-                accessibilityRole="link"
-                style={{
-                  color: ink,
-                  textDecorationLine: 'underline',
-                  paddingVertical: 12,
-                }}
-                onPress={() =>
-                  Alert.alert(
-                    'Privacy policy',
-                    'LazyPie version 1.0 works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.',
-                  )
-                }
-              >
-                Privacy policy
-              </Text>
-            </>
-          ) : (
-            <>
-              <View style={{ ...row, justifyContent: 'space-between' }}>
-                <Button onPress={() => go(-1)}>‹ Games</Button>
-                <Button bg={color} onPress={() => reset(round + 1)}>
-                  {id === 0 ? 'Restart' : 'New round'}
-                </Button>
-              </View>
-              <T size={34}>{title}</T>
-              <Game key={round} />
-            </>
-          )}
-        </ScrollView>
-      </SafeAreaView>
+                </Reveal>
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Launch>
     </SafeAreaProvider>
   );
 }

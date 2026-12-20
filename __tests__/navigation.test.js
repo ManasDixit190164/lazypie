@@ -7,7 +7,7 @@ jest.mock(
 );
 test('launch, play, restart and exit every game', async () => {
   let tree;
-  await act(() => {
+  await act(async () => {
     tree = Renderer.create(<App />);
   });
   const buttons = () => tree.root.findAll(node => node.type.name === 'Button');

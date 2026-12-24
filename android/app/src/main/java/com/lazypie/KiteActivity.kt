@@ -1,6 +1,8 @@
 package com.lazypie
 
 import android.app.Activity
+import android.opengl.GLSurfaceView
+import android.widget.FrameLayout
 import android.content.Intent
 import android.os.Bundle
 import android.graphics.*
@@ -21,10 +23,26 @@ class KiteFlight(context:ReactApplicationContext):ReactContextBaseJavaModule(con
 
 class KiteActivity:Activity(){
     private lateinit var sky:Sky
+    private lateinit var surface:GLSurfaceView
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
-        sky=Sky(this)
-        setContentView(sky)
+        val renderer=Rooftop(this)
+        surface=GLSurfaceView(this).apply {
+            setEGLContextClientVersion(2)
+            setEGLConfigChooser(8,8,8,0,16,0)
+            setRenderer(renderer)
+            renderMode=GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        }
+        sky=Sky(this,surface,renderer)
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ){sky.back()}
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(surface)
+            addView(sky)
+        })
         if(android.os.Build.VERSION.SDK_INT>=30){
             window.insetsController?.apply {
                 hide(WindowInsets.Type.systemBars())
@@ -32,12 +50,13 @@ class KiteActivity:Activity(){
             }
         }
     }
-    override fun onPause(){sky.pauseGame();super.onPause()}
+    override fun onPause(){sky.pauseGame();surface.onPause();super.onPause()}
+    override fun onResume(){super.onResume();surface.onResume();sky.invalidate()}
     @Deprecated("Handle game navigation")
     override fun onBackPressed(){sky.back()}
 }
 
-private class Sky(val host:Activity):View(host){
+private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Rooftop):View(host){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
     private val bounds=RectF()
@@ -48,7 +67,15 @@ private class Sky(val host:Activity):View(host){
     private val sun=0xffffda80.toInt()
     private val bold=Typeface.create("sans-serif-medium",Typeface.BOLD)
     private val regular=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-    private val skyPaint=Paint()
+    private val hand=BitmapFactory.decodeResource(resources,R.drawable.hand)
+    private var lens=Viewport()
+    private var zoom=1f
+    private var zoomTarget=1f
+    private var pan=0f
+    private var tilt=0f
+    private var grip=0f
+    private var pinch=0f
+    private var pinchStart=1f
     private var scale=1f
     private var top=0f
     private var leftPad=0f
@@ -63,26 +90,18 @@ private class Sky(val host:Activity):View(host){
     private var spool=-1
     private val prefs=host.getSharedPreferences("windward",Context.MODE_PRIVATE)
     private var best=0
-    private val tails=Array(2){FloatArray(24)}
-    private val dayBuildings=intArrayOf(0xff9bb4be.toInt(),0xff7697a9.toInt(),0xff435e7e.toInt())
-    private val duskBuildings=intArrayOf(0xffac7180.toInt(),0xff765579.toInt(),0xff403856.toInt())
     private val labels=Array(1000){it.toString()}
     init { isFocusable=true;contentDescription="Windward kite flying. Drag to steer, pull or release to change height." }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
         scale=min(w/400f,h/800f);top=(h/scale-800f)/2;leftPad=(w/scale-400f)/2
-        gradient()
-    }
-    private fun gradient(){
-        val colors=if(evening) intArrayOf(0xff484a92.toInt(),0xffe78892.toInt(),0xffffcd85.toInt()) else intArrayOf(0xff317bc0.toInt(),0xff8ed8ec.toInt(),0xffffe7b9.toInt())
-        skyPaint.shader=LinearGradient(0f,0f,0f,690f,colors,null,Shader.TileMode.CLAMP)
     }
     fun back(){when(mode){0->host.finish();1->pauseGame();else->change(0)}}
     fun pauseGame(){if(mode==1)change(2)}
-    private fun change(m:Int){mode=m;drag=-1;spool=-1;game.reel=0;last=0;invalidate()}
+    private fun change(m:Int){mode=m;drag=-1;spool=-1;game.reel=0;pinch=0f;last=0;invalidate()}
     private fun start(duel:Boolean){
         game=Flight(duel,agile,if(hard)2 else 1)
         best=prefs.getInt(if(duel)"duel" else "gates",0)
-        tails.forEach{it.fill(0f)}
+        pan=0f;tilt=0f;zoom=1f;zoomTarget=1f;grip=0f
         change(1)
     }
     private fun box(c:Canvas,x:Float,y:Float,w:Float,h:Float,r:Float,color:Int){
@@ -97,63 +116,47 @@ private class Sky(val host:Activity):View(host){
     private fun button(c:Canvas,x:Float,y:Float,w:Float,s:String,bg:Int=white,fg:Int=ink){
         box(c,x,y,w,50f,17f,bg);text(c,s,x+w/2,y+31,16f,fg,true)
     }
-    private fun scene(c:Canvas){
-        c.drawRect(-leftPad,-top,400+leftPad,805+top,skyPaint)
-        paint.color=0x30fff4c4;c.drawCircle(302f,182f,64f,paint)
-        paint.color=0xffffedb0.toInt();c.drawCircle(302f,182f,38f,paint)
-        for(i in 0..7){
-            val cx=((i*173+game.time*(4+i%3))%610)-110
-            val cy=118f+(i*113%400)
-            box(c,cx,cy,108f,8f,4f,0x44ffffff)
-            box(c,cx+18,cy-9,49f,13f,7f,0x32ffffff)
-        }
-        for(layer in 0..2){
-            val shade=if(evening) duskBuildings[layer] else dayBuildings[layer]
-            for(i in (-leftPad/42).toInt()-2..(leftPad/42).toInt()+11){
-                val x=i*42f+layer*11-(game.x-200)*.024f*(layer+1)
-                val y=570f+layer*49+abs(i*97+layer*11)%70
-                box(c,x,y,43f,260f+top,1f,shade)
-                box(c,x-2,y,47f,4f,1f,0x33ffffff)
-                if(i%3==0)box(c,x+8,y-12,15f,12f,3f,shade)
-                if(layer>0)for(j in 0..2)box(c,x+6+j*11,y+13,6f,10f,1f,if(evening)0x88ffe699.toInt() else 0x44506488)
-            }
-        }
-        box(c,-leftPad,686f,400+2*leftPad,120+top,0f,ink)
-    }
-    private fun kite(c:Canvas,x:Float,y:Float,rot:Float,player:Boolean,size:Float){
-        val color=if(player)if(agile)0xff683cab.toInt() else teal else coral
-        val tail=tails[if(player)0 else 1]
-        val angle=rot*PI.toFloat()/180f
-        var px=x-sin(angle)*27*size;var py=y+cos(angle)*27*size
-        paint.strokeCap=Paint.Cap.ROUND
-        for(i in 0..11){
-            val j=i*2
-            val tx=px+sin(game.time*4-i*.55f)*2.1f+game.wind*.055f
-            val ty=py+5*size
-            if(tail[j+1]==0f){tail[j]=tx;tail[j+1]=ty}
-            if(mode==1){
-                tail[j]+=(tx-tail[j])*.54f;tail[j+1]+=(ty-tail[j+1])*.54f
-            }
-            paint.color=if(i%4==0)sun else color;paint.strokeWidth=if(i%4==0)5f else 2.4f
-            c.drawLine(px,py,tail[j],tail[j+1],paint)
-            px=tail[j];py=tail[j+1]
-        }
-        c.save();c.translate(x,y);c.rotate(rot);c.scale(size,size)
-        val w=if(player&&agile)18f else 24f
-        path.reset();path.moveTo(0f,-25f);path.lineTo(w,-3f);path.lineTo(0f,29f);path.lineTo(-w,-3f);path.close()
-        paint.style=Paint.Style.FILL;paint.color=color;c.drawPath(path,paint)
-        paint.style=Paint.Style.STROKE;paint.strokeWidth=1.6f;paint.color=white;c.drawPath(path,paint)
+    private fun tether(c:Canvas,ax:Float,ay:Float,x:Float,y:Float,color:Int,bend:Float){
+        path.reset()
+        path.moveTo(ax,ay)
+        path.quadTo((ax+x)*.5f+bend,(ay+y)*.5f+abs(bend),x,y)
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=2.15f
+        paint.color=0x93061629.toInt()
+        c.drawPath(path,paint)
+        paint.color=color
+        paint.strokeWidth=1.06f
+        c.drawPath(path,paint)
         paint.style=Paint.Style.FILL
-        path.reset();path.moveTo(-w,-3f);path.lineTo(0f,-25f);path.lineTo(0f,-3f);path.close()
-        path.moveTo(0f,-3f);path.lineTo(w,-3f);path.lineTo(0f,29f);path.close()
-        paint.color=if(player)sun else white;c.drawPath(path,paint)
-        paint.color=ink;paint.strokeWidth=1f;c.drawLine(0f,-25f,0f,29f,paint)
-        path.reset();path.moveTo(-w,-3f);path.quadTo(0f,-15f,w,-3f);paint.style=Paint.Style.STROKE;c.drawPath(path,paint)
-        paint.style=Paint.Style.FILL;c.restore()
     }
-    private fun string(c:Canvas,ax:Float,x:Float,y:Float,color:Int){
-        path.reset();path.moveTo(ax,686f);path.quadTo((ax+x)*.5f+game.wind*.12f,(686+y)*.5f+10f,x,y)
-        paint.style=Paint.Style.STROKE;paint.color=color;paint.strokeWidth=1.6f;c.drawPath(path,paint);paint.style=Paint.Style.FILL
+
+    private fun renderScene(c:Canvas,g:Flight){
+        val preview=mode==0
+        lens=if(preview)Viewport(width/scale,height/scale)
+             else Viewport(width/scale,height/scale,pan,tilt,zoom)
+        val l=lens
+        rooftop.frame=if(preview)AirFrame(l,dusk=evening,dart=agile)
+            else AirFrame(l,g.time,evening,agile,g.x,g.y,
+                (-g.vx*.0018f+g.wind*.006f).coerceIn(-.78f,.78f),
+                g.distance,g.duel,g.rx,g.ry,g.loose>0,!g.duel,g.ringX,g.ringY)
+        surface.requestRender()
+        if(preview){
+            tether(c,158f,350f,200f,235f,white,3f)
+            return
+        }
+        val crossed=g.duel&&g.crossing
+        if(g.duel && g.loose<=0)
+            tether(c,l.x(g.anchorX+100),l.y(g.rivalAnchorY),l.x(g.rx),l.y(g.ry),0xffffaa94.toInt(),0f)
+        val hx=l.x(g.anchorX)
+        val hy=l.y(g.anchorY)
+        tether(c,hx,hy,l.x(g.x),l.y(g.y),if(crossed)sun else white,
+            if(g.duel)0f else (1-g.tension)*g.wind*.36f)
+        tether(c,hx,hy,hx-28,820+top,white,6f)
+        paint.color=Color.WHITE
+        paint.isFilterBitmap=true
+        val armWidth=max(230f,425+leftPad-hx)
+        bounds.set(hx-6,hy-armWidth*.103f,hx-6+armWidth,hy+armWidth*.564f)
+        c.drawBitmap(hand,null,bounds,paint)
     }
     override fun onDraw(c:Canvas){
         val g=game
@@ -161,7 +164,18 @@ private class Sky(val host:Activity):View(host){
             val now=System.nanoTime()
             if(last!=0L)accumulator+=min(.05f,(now-last)*1e-9f)
             last=now
-            while(accumulator>=1f/120){g.tick(1f/120);accumulator-=1f/120}
+            while(accumulator>=1f/120){
+                g.tick(1f/120)
+                zoom+=(zoomTarget-zoom)*.08f
+                val tracking=if(g.duel).36f+(zoom-1)*.58f else .21f
+                pan+=((g.x-200)*tracking-pan)*.042f
+                tilt+=((g.y-340)*.22f-tilt)*.04f
+                grip+=((g.reel*19f+g.vy*.025f+sin(g.time*3)*2)-grip)*.12f
+                g.anchorX=200f+pan+(3f+(g.x-200)*.095f)/zoom
+                g.anchorY=400f+tilt+(636f+grip-400f)/zoom
+                g.rivalAnchorY=400f+tilt+155f/zoom
+                accumulator-=1f/120
+            }
             if(g.over){
                 val score=if(g.duel) g.points*100+g.caught*50 else ceil(g.time).toInt()
                 if(best==0||if(g.duel)score>best else score<best){
@@ -171,52 +185,46 @@ private class Sky(val host:Activity):View(host){
             }
         }
         c.scale(scale,scale);c.translate(leftPad,top)
-        scene(c)
+        renderScene(c,g)
         if(mode==0){
-            tails[0].fill(0f)
-            text(c,"L A Z Y P I E    /    F L I G H T",200f,60f,12f)
+            paint.setShadowLayer(10f,0f,3f,0x66163251)
+            text(c,"D E L H I    /    R O O F T O P S",200f,60f,12f)
             text(c,"Windward",200f,125f,49f,white,true)
-            string(c,160f,148f,236f,ink);kite(c,148f,236f,-16f,true,2.45f)
+            paint.clearShadowLayer()
             box(c,16f,342f,368f,416f,29f,ink)
             text(c,"Choose your kite",200f,382f,21f,white,true)
             button(c,34f,401f,160f,"Delta · steady",if(!agile)mint else white)
             button(c,206f,401f,160f,"Dart · agile",if(agile)mint else white)
             button(c,34f,462f,160f,if(evening)"Dusk" else "Daylight",sun)
             button(c,206f,462f,160f,if(hard)"Rival · expert" else "Rival · easy",sun)
-            text(c,"Drag to steer. Pull lowers, release climbs.",200f,548f,15f)
-            text(c,"In a duel, tap Cut when the lines cross.",200f,571f,15f)
+            text(c,"Drag to steer. Pinch to zoom in a duel.",200f,548f,15f)
+            text(c,"Pull to dive. Release to climb. Cut at a crossing.",200f,571f,15f)
             button(c,34f,595f,332f,"Gate run   /   Fly through 8 rings",white)
             button(c,34f,657f,332f,"Sky duel   /   First to 3 cuts",mint)
             text(c,"‹   Back to games",200f,737f,15f)
             return
         }
-        if(g.duel){
-            if(g.loose<=0)string(c,252f,g.rx,g.ry,ink)
-            kite(c,g.rx,g.ry,if(g.loose>0)g.time*115 else -12f*cos(g.time),false,1f)
-        }else{
-            paint.color=white;paint.style=Paint.Style.STROKE;paint.strokeWidth=5f;c.drawCircle(g.ringX,g.ringY,30f,paint)
-            paint.style=Paint.Style.FILL;text(c,labels[min(8,g.points+1)],g.ringX,g.ringY+6,18f,ink,true)
-        }
-        string(c,152f,g.x,g.y,if(g.crossing&&g.duel)sun else ink)
-        kite(c,g.x,g.y,(g.vx*.09f+g.wind*.21f).coerceIn(-38f,38f),true,1.2f)
-        box(c,14f,29f,302f,53f,18f,ink)
-        text(c,if(g.duel)"YOU  "+labels[g.points]+"   /   "+labels[g.rival]+"  RIVAL" else "GATES  "+labels[g.points]+" / 8",95f,61f,15f,white,true)
-        text(c,if(g.wind<0)"← "+labels[abs(g.wind).toInt()]+" wind" else "wind "+labels[g.wind.toInt()]+" →",249f,61f,14f,mint)
-        button(c,327f,30f,58f,"II")
-        box(c,29f,700f,342f,5f,2f,0x44ffffff)
-        box(c,29f,700f,342*g.tension,5f,2f,if(g.tension>.83f)coral else mint)
+        val dark=0xdc101e32.toInt()
+        box(c,16f,26f,143f,42f,21f,dark)
+        text(c,if(g.duel)"YOU  "+labels[g.points]+"   :   "+labels[g.rival]+"  CPU" else "GATES    "+labels[g.points]+" / 8",87f,52f,14f,white,true)
+        button(c,330f,22f,52f,"Ⅱ",dark,white)
         val ready=g.duel&&g.crossing&&g.cooldown<=0
         if(g.flash>0||ready||g.time<4){
-            box(c,42f,621f,316f,41f,18f,ink)
-            text(c,if(ready)"Lines crossed   ·   Cut now!" else if(g.flash>0)g.message else if(g.duel)"Move right to cross the rival line" else "Drag toward the white ring",200f,648f,16f,white,true)
+            box(c,50f,540f,300f,38f,19f,dark)
+            text(c,if(ready)"Lines crossed   ·   Cut now!" else if(g.flash>0)g.message else if(g.duel)"Move right to cross the coral line" else "Drag toward the gold ring",200f,564f,15f,white,true)
         }
-        if(g.duel&&g.crossing&&g.loose<=0){
+        if(g.duel&&g.crossing){
             val fraction=(g.contact/(if(hard).85f else 1.65f)).coerceIn(0f,1f)
-            box(c,56f,657f,288f*fraction,5f,2f,coral)
+            box(c,70f,574f,260f*fraction,4f,2f,coral)
         }
-        button(c,18f,721f,114f,"Pull",if(g.reel==1)mint else white)
-        button(c,143f,721f,114f,"Release",if(g.reel== -1)mint else white)
-        button(c,268f,721f,114f,if(g.duel)"Cut" else labels[g.time.toInt()%1000]+" s",if(ready)sun else if(g.duel)coral else mint)
+        box(c,16f,707f,368f,79f,26f,dark)
+        text(c,if(g.wind<0)"←  Wind" else "Wind  →",67f,727f,12f,mint)
+        box(c,105f,719f,250f,4f,2f,0x44ffffff)
+        box(c,105f,719f,250*g.tension,4f,2f,if(g.tension>.83f)coral else mint)
+        text(c,"↓  Pull",76f,761f,17f,if(g.reel==1)sun else white,true)
+        text(c,"↑  Release",193f,761f,17f,if(g.reel== -1)sun else white,true)
+        box(c,270f,735f,101f,40f,17f,if(ready)sun else if(g.duel)coral else mint)
+        text(c,if(g.duel)"Cut" else labels[ceil(g.time).toInt()%1000]+" s",320f,761f,16f,ink,true)
         if(mode>1){
             box(c,-leftPad,-top,width/scale,height/scale,0f,0x990d1733.toInt())
             box(c,27f,248f,346f,296f,25f,ink)
@@ -229,16 +237,23 @@ private class Sky(val host:Activity):View(host){
     }
     private val mint=0xff9aebd6.toInt()
     private fun steer(e:MotionEvent,i:Int){
-        game.targetX=(e.getX(i)/scale-leftPad).coerceIn(30f,370f)
-        game.targetY=(e.getY(i)/scale-top-44f).coerceIn(127f,548f)
+        game.targetX=lens.worldX(e.getX(i)/scale-leftPad).coerceIn(30f,370f)
+        game.targetY=lens.worldY(e.getY(i)/scale-top-44f).coerceIn(127f,548f)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         val i=e.actionIndex;val id=e.getPointerId(i)
         val x=e.getX(i)/scale-leftPad;val y=e.getY(i)/scale-top
         when(e.actionMasked){
-            MotionEvent.ACTION_CANCEL->{drag=-1;spool=-1;game.reel=0}
-            MotionEvent.ACTION_MOVE->{val j=if(drag>=0)e.findPointerIndex(drag) else -1;if(j>=0&&mode==1)steer(e,j)}
+            MotionEvent.ACTION_CANCEL->{drag=-1;spool=-1;game.reel=0;pinch=0f}
+            MotionEvent.ACTION_MOVE->{
+                val j=if(drag>=0)e.findPointerIndex(drag) else -1
+                if(pinch>0&&e.pointerCount==2){
+                    val d=hypot(e.getX(1)-e.getX(0),e.getY(1)-e.getY(0))
+                    zoomTarget=(pinchStart*d/pinch).coerceIn(.85f,1.26f)
+                }else if(j>=0&&mode==1)steer(e,j)
+            }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{
+                if(pinch>0){pinch=0f;drag=-1}
                 if(id==drag)drag=-1
                 if(id==spool){spool=-1;game.reel=0}
             }
@@ -246,7 +261,7 @@ private class Sky(val host:Activity):View(host){
                 when(mode){
                     0->if(x in 34f..366f)when{
                         y in 401f..451f->agile=x>200
-                        y in 462f..512f->if(x<200){evening=!evening;gradient()}else hard=!hard
+                        y in 462f..512f->if(x<200){evening=!evening}else hard=!hard
                         y in 595f..645f->start(false)
                         y in 657f..707f->start(true)
                         y in 710f..760f->host.finish()
@@ -258,11 +273,15 @@ private class Sky(val host:Activity):View(host){
                             x<262->{spool=id;game.reel=-1}
                             else->game.pull()
                         }
+                        game.duel&&e.pointerCount==2&&spool<0&&drag>=0->{
+                            pinch=max(1f,hypot(e.getX(1)-e.getX(0),e.getY(1)-e.getY(0)))
+                            pinchStart=zoom
+                        }
                         y in 95f..684f->{drag=id;steer(e,i)}
                     }
                     else->if(x in 48f..352f)when(y){
                         in 383f..433f->if(mode==2)change(1)else start(game.duel)
-                        in 450f..500f->{tails.forEach{it.fill(0f)};change(0)}
+                        in 450f..500f->{pan=0f;tilt=0f;zoom=1f;zoomTarget=1f;grip=0f;change(0)}
                     }
                 }
                 invalidate()

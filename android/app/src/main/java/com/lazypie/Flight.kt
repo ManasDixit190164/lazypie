@@ -11,6 +11,10 @@ class Flight(val duel:Boolean, val agile:Boolean, val level:Int = 1) {
     var wind=0f; var tension=0f
     var rx=310f; var ry=248f
     var reel=0
+    var distance=460f
+    var anchorX=152f
+    var anchorY=686f
+    var rivalAnchorY=686f
     var points=0; var rival=0
     var contact=0f
     var cooldown=0f
@@ -20,8 +24,18 @@ class Flight(val duel:Boolean, val agile:Boolean, val level:Int = 1) {
     var ringX=252f; var ringY=235f
     val over get()=if(duel) points>=3 || rival>=3 else points>=8
     val won get()=points>rival
-    val crossing get()=loose<=0f && (x-152f)/(686f-y) > (rx-252f)/(686f-ry) &&
-        (x-152f)/(686f-y) - (rx-252f)/(686f-ry) > 100f/(686f-max(y,ry))
+    val crossing get():Boolean {
+        if(loose>0f)return false
+        val dx=x-anchorX
+        val dy=y-anchorY
+        val ex=rx-(anchorX+100)
+        val ey=ry-rivalAnchorY
+        val det=dx*ey-dy*ex
+        if(abs(det)<.001f)return false
+        val a=(100f*ey-(rivalAnchorY-anchorY)*ex)/det
+        val b=(100f*dy-(rivalAnchorY-anchorY)*dx)/det
+        return a in 0f..1f && b in 0f..1f
+    }
     private fun announce(text:String){message=text;flash=1.35f}
     fun pull(){
         if(over||cooldown>0f||loose>0f||!duel)return
@@ -40,6 +54,8 @@ class Flight(val duel:Boolean, val agile:Boolean, val level:Int = 1) {
         time+=dt
         cooldown=max(0f,cooldown-dt);flash=max(0f,flash-dt)
         wind=sin(time*1.22f)*23f+sin(time*2.91f+1f)*11f+9f
+        // The line shortens when hauling in. Letting it out allows the sail to recede.
+        distance=(distance+dt*(-reel*110f+wind*.12f)).coerceIn(345f,620f)
         targetY=(targetY+reel*dt*183f).coerceIn(132f,556f)
         val response=if(agile) 30f else 19f
         vx+=((targetX-x)*response+wind*3f-vx*7.2f)*dt

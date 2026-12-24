@@ -7,18 +7,30 @@ class FlightCheck {
             f.tick(1f / 120);
             assert f.getX() >= 28 && f.getX() <= 372;
             assert f.getY() >= 120 && f.getY() <= 566;
+            assert f.getDistance() >= 345 && f.getDistance() <= 620;
             assert f.getTension() >= 0 && f.getTension() <= 1;
         }
     }
     public static void main(String[] args) {
+        Flight lines = new Flight(true,false,1);
+        lines.setAnchorY(641);
+        lines.setX(310);
+        lines.setRx(140);
+        assert lines.getCrossing();
+        lines.setRx(360);
+        assert !lines.getCrossing();
+        lines.setAnchorY(686);
+        lines.setX(152);
+        lines.setRx(252);
+        assert !lines.getCrossing();
         for (boolean agile : new boolean[]{true,false}) {
             Flight f = new Flight(false,agile,1);
             f.setReel(1);
             step(f,180);
-            assert f.getY() > 500;
+            assert f.getY() > 500 && f.getDistance()==345;
             f.setReel(-1);
             step(f,360);
-            assert f.getY() < 150;
+            assert f.getY() < 150 && f.getDistance()==620;
             f.setReel(0);
             for(int i=0;i<8;i++){
                 f.setTargetX(f.getRingX());
@@ -33,6 +45,12 @@ class FlightCheck {
             duel.pull();
             assert duel.getPoints()==0;
             for(int i=0;i<10000 && !duel.getOver();i++){
+                // Follow the projected hand and rooftop anchors during a duel.
+                float pan = .36f*(duel.getX()-200);
+                float tilt = .22f*(duel.getY()-340);
+                duel.setAnchorX(203+pan+.095f*(duel.getX()-200));
+                duel.setAnchorY(636+tilt);
+                duel.setRivalAnchorY(555+tilt);
                 duel.setTargetX(duel.getLoose()>0?duel.getRx():365);
                 duel.setTargetY(duel.getLoose()>0?duel.getRy()+30:345);
                 if(duel.getCrossing())duel.pull();

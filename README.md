@@ -14,7 +14,7 @@ Open the Simulation tile and choose Delta or Dart. Drag in the sky to steer. The
 - Sky duel ends at three cuts. Cross the other line, then tap Cut before the opponent reacts. Fly into the loose kite for a 50-point bonus. Each successful cut earns 100 points.
 - Pause with the upper-right button or Android Back. Returning to the hangar lets you change the kite, daylight and opponent speed.
 
-The Android Activity draws a 2D scene with Canvas. Flight.kt advances the simulation in fixed steps. To check the physics after an Android release build, run the command in android/checks/FlightCheck.java with the Kotlin classes and Kotlin standard library on the classpath.
+Windward uses OpenGL ES 2.0 to render perspective sail meshes, bending tails and course rings over an original generated Delhi rooftop backdrop. Canvas draws the hand, projected strings and controls. Pinch in a duel to zoom. Pull and Release change both height and range. The skyline is a fixed image with limited camera travel. No map downloads are needed. Flight.kt advances the simulation in fixed steps. To check the physics after an Android release build, run the command in android/checks/FlightCheck.java with the Kotlin classes and Kotlin standard library on the classpath.
 
 ## Word Games
 

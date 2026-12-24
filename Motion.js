@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import {
   AccessibilityInfo,
+  NativeModules,
   Animated,
   Easing,
   Pressable,
@@ -50,10 +51,16 @@ export function Launch({ children }) {
       easing: Easing.linear,
       useNativeDriver: true,
     });
+    const sound = NativeModules.LazyPieFeedback;
+    const cue = setTimeout(() => sound?.splash?.(), 260);
     anim.start(({ finished }) => {
       if (finished) finish(true);
     });
-    return () => anim.stop();
+    return () => {
+      clearTimeout(cue);
+      sound?.stopSplash?.();
+      anim.stop();
+    };
   }, [t, reduced, done]);
   const tween = (inputRange, outputRange) =>
     t.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });

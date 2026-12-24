@@ -91,7 +91,7 @@ export function Shelf({ open, featured = false }) {
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.label}>
-          {featured ? 'Letter Trails' : 'Word Games'}
+          {featured ? 'Letter Trails' : 'All word games'}
         </Text>
         <Text style={styles.sub}>
           {featured

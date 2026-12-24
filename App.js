@@ -392,7 +392,7 @@ function Word() {
   );
 }
 const privacy =
-  'LazyPie works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. Word game scores stay in memory for this session. Share result opens your device share sheet with the game title and time. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.';
+  'LazyPie works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. Windward best scores are saved on this device. Word game scores stay in memory for this session. Share result opens your device share sheet with the game title and time. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.';
 const games = [
   ['Daily Word', 'Solve today’s word', orange, Word],
   ['Tic-Tac-Toe', 'Solo or pass and play', mint, Tic],
@@ -406,6 +406,8 @@ const games = [
   ['Slide Eight', 'Order the tiles', sun, Slide],
 ];
 export default function App() {
+  const [origin, setOrigin] = useState(-1);
+  const [tracing, lock] = useState(false);
   const [offsets] = useState(() =>
     catalog.map(() => Math.floor(Math.random() * 720)),
   );
@@ -420,11 +422,11 @@ export default function App() {
       if (id === -1) return false;
       if (id >= 5 && scores[id]?.last === (rounds[id] || 0))
         update(prev => ({ ...prev, [id]: (prev[id] || 0) + 1 }));
-      go(id >= 5 ? -3 : -1);
+      go(id >= 5 ? origin : -1);
       return true;
     });
     return () => sub.remove();
-  }, [id, scores, rounds]);
+  }, [id, scores, rounds, origin]);
   const entry = catalog[id - 5];
   const [title, , color, Game] = entry
     ? [entry[1], null, entry[3], Play]
@@ -446,7 +448,10 @@ export default function App() {
             feedback={feedback}
             setFeedback={setFeedback}
             games={games}
-            go={go}
+            go={target => {
+              setOrigin(id);
+              go(target);
+            }}
             settings={id === -2}
             privacy={privacy}
           />
@@ -455,6 +460,7 @@ export default function App() {
             style={{ flex: 1, backgroundColor: entry ? '#f6f4ff' : cream }}
           >
             <ScrollView
+              scrollEnabled={!tracing}
               key={entry ? id + '-' + index : id}
               contentContainerStyle={{
                 width: '100%',
@@ -468,10 +474,10 @@ export default function App() {
                 <Button
                   onPress={() => {
                     if (entry && scores[id]?.last === index) next();
-                    go(entry ? -3 : -1);
+                    go(entry ? origin : -1);
                   }}
                 >
-                  {entry ? '‹ Words' : '‹ Games'}
+                  {entry && origin === -3 ? '‹ Words' : '‹ Games'}
                 </Button>
                 <Button bg={color} onPress={next}>
                   {id === 0 ? 'Restart' : 'New round'}
@@ -482,6 +488,7 @@ export default function App() {
                 <View style={{ gap: 16 }}>
                   {entry ? (
                     <Play
+                      lock={lock}
                       score={scores[id]}
                       record={(seconds, won) =>
                         saveScores(prev => {

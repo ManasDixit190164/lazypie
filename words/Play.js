@@ -1,3 +1,4 @@
+import { TraceBoard } from './TraceBoard';
 import React, { useState, useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, Share } from 'react-native';
 import { alphabet, adjacent, makeRound, encode } from './rules';
@@ -94,7 +95,7 @@ function Time({ start, end }) {
     </Label>
   );
 }
-function Trails({ p, hunt, win }) {
+function Trails({ p, hunt, win, lock }) {
   const [path, pick] = useState([]),
     [found, save] = useState([]),
     [cue, mark] = useState(null),
@@ -127,6 +128,15 @@ function Trails({ p, hunt, win }) {
         return;
       }
     }
+    accept(next);
+  }
+  function accept(next, tile, before) {
+    if (tile !== undefined && before[before.length - 1] === tile) {
+      pick(before.slice(0, -1));
+      return;
+    }
+    mark(null);
+    say('');
     const word = spell(next);
     if (words.includes(word) && !found.some(a => spell(a) === word)) {
       save([...found, next]);
@@ -141,6 +151,7 @@ function Trails({ p, hunt, win }) {
     }
     pick(next);
   }
+  const BoardSurface = hunt ? View : TraceBoard;
   function hint() {
     // Restore canonical positions if an alternative spelling used another route's cells.
     const solved = found.map(a => paths[words.indexOf(spell(a))]);
@@ -156,7 +167,7 @@ function Trails({ p, hunt, win }) {
       <Label>
         {hunt
           ? 'Tap consecutive letters in a straight line, including diagonals.'
-          : 'Tap letters that touch up, down, left or right. Use every open tile once.'}
+          : 'Slide across touching letters. Trace back to undo. Use every tile once.'}
       </Label>
       <View style={s.panel}>
         <Label>
@@ -182,7 +193,11 @@ function Trails({ p, hunt, win }) {
             </View>
           ))}
         </View>
-        <View style={{ gap: 5 }}>
+        <BoardSurface
+          {...(hunt
+            ? { style: { gap: 5 } }
+            : { cells, found, path, preview: pick, commit: accept, lock })}
+        >
           {Array.from({ length: n }, (_, row) => (
             <View key={row} style={s.line}>
               {cells.slice(row * n, row * n + n).map((v, col) => {
@@ -270,7 +285,7 @@ function Trails({ p, hunt, win }) {
               })}
             </View>
           ))}
-        </View>
+        </BoardSurface>
         <Label>{spell(path) || 'Choose a starting tile'}</Label>
         <View style={s.row}>
           <Key
@@ -711,7 +726,15 @@ function Puzzle({ id, p, win, lose }) {
   );
 }
 
-export default function Play({ game, index, next, offset = 0, score, record }) {
+export default function Play({
+  game,
+  index,
+  next,
+  offset = 0,
+  score,
+  record,
+  lock,
+}) {
   const [id, title] = game;
   const [p] = useState(() => makeRound(id, index + offset));
   const [start, setStart] = useState(Date.now);
@@ -783,7 +806,7 @@ export default function Play({ game, index, next, offset = 0, score, record }) {
         <>
           <Component
             key={attempt}
-            {...{ id, p, win, lose }}
+            {...{ id, p, win, lose, lock }}
             hunt={id === 'hunt'}
           />
           <Key

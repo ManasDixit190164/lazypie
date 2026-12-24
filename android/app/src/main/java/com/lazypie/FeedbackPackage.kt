@@ -14,10 +14,10 @@ private const val NAME = "LazyPieFeedback"
 // Use Android's own touch feedback so the system setting is always respected.
 class FeedbackPackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-    if (name == NAME) Feedback(reactContext) else null
+    when (name) { NAME -> Feedback(reactContext); "KiteFlight" -> KiteFlight(reactContext); else -> null }
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
-    mapOf(NAME to ReactModuleInfo(
+    mapOf("KiteFlight" to ReactModuleInfo("KiteFlight", KiteFlight::class.java.name, false, false, false, false), NAME to ReactModuleInfo(
       NAME, Feedback::class.java.name, canOverrideExistingModule = false,
       needsEagerInit = false, isCxxModule = false, isTurboModule = false
     ))

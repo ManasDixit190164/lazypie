@@ -76,58 +76,18 @@ const styles = StyleSheet.create({
   info: { color: '#474966', fontSize: 16, lineHeight: 24 },
 });
 
-function Illustration({ id, color, phase, small }) {
-  const offsets = Array.from(
-    { length: 17 },
-    (_, i) => Math.sin((i * Math.PI) / 4 + id * 1.3) * 3,
-  );
-  const y = phase.interpolate({
-    inputRange: offsets.map((_, i) => i / 16),
-    outputRange: offsets,
-  });
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={{
-        width: small ? 32 : 59,
-        alignItems: 'center',
-        opacity: 0.34,
-        transform: [
-          { translateY: y },
-          { rotate: id % 2 ? '12deg' : '-12deg' },
-          { scale: small ? 1.04 : 1.6 },
-        ],
-      }}
-    >
-      <GameArt illustration id={id} color={color} />
-    </Animated.View>
-  );
-}
-
-export function GameCard({
-  id,
-  title,
-  description,
-  phase,
-  onPress,
-  height,
-  width,
-  fontScale,
-}) {
+export function GameCard({ id, title, description, onPress }) {
   const [start, end, accent] = themes[id];
   const { scale, onPressIn, onPressOut } = usePressScale();
-  const compact = width < 390 || fontScale > 1.05;
-  const tight = width < 355 || fontScale > 1.2;
-  const inset = tight ? 8 : compact ? 13 : 16;
   return (
-    <Reveal delay={id * 52}>
+    <Reveal delay={id * 35}>
       <Animated.View
         style={[
           styles.card,
           {
             backgroundColor: start,
             backgroundImage:
-              'linear-gradient(115deg, ' + start + ', ' + end + ')',
+              'linear-gradient(135deg, ' + start + ', ' + end + ')',
             transform: [{ scale }],
           },
         ]}
@@ -139,46 +99,141 @@ export function GameCard({
           onPressIn={onPressIn}
           onPressOut={onPressOut}
           onPress={onPress}
-          style={[
-            styles.row,
-            {
-              minHeight: height,
-              paddingHorizontal: inset,
-              paddingVertical: 14,
-            },
-          ]}
+          style={{ padding: 14, minHeight: 139 }}
         >
-          <View style={[styles.glass, styles.icon]}>
-            <GameArt id={id} color={accent} />
-          </View>
-          <View style={{ flex: 1, marginLeft: inset }}>
-            <Text style={[styles.title, width < 345 && { fontSize: 18 }]}>
-              {title}
-            </Text>
-            <Text style={styles.description}>{description}</Text>
-          </View>
-          <Illustration
-            id={id}
-            color={accent}
-            phase={phase}
-            small={compact || tight}
-          />
           <View
             style={[
-              styles.glass,
-              {
-                width: 30,
-                height: 30,
-                borderRadius: 15,
-                marginLeft: compact ? 5 : 9,
-              },
+              styles.row,
+              { justifyContent: 'space-between', marginBottom: 10 },
             ]}
           >
+            <View
+              style={[
+                styles.glass,
+                { height: 46, width: 46, borderRadius: 14 },
+              ]}
+            >
+              <GameArt id={id} color={accent} />
+            </View>
             <Arrow />
           </View>
+          <Text style={[styles.title, { fontSize: 17 }]}>{title}</Text>
+          <Text style={styles.description}>{description}</Text>
         </Pressable>
       </Animated.View>
     </Reveal>
+  );
+}
+
+function FlightTile({ open }) {
+  const { scale, onPressIn, onPressOut } = usePressScale();
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Windward"
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={open}
+        style={[
+          styles.card,
+          {
+            overflow: 'hidden',
+            backgroundColor: '#194f83',
+            backgroundImage:
+              'linear-gradient(115deg, #15395c, #327ca8 65%, #93dce6)',
+            padding: 21,
+            minHeight: 158,
+            justifyContent: 'center',
+          },
+        ]}
+      >
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            right: 18,
+            top: 18,
+            width: 105,
+            height: 145,
+          }}
+        >
+          <View
+            style={{
+              width: 74,
+              height: 74,
+              backgroundColor: '#ffedbe',
+              borderRadius: 40,
+              position: 'absolute',
+              top: 4,
+              right: 0,
+            }}
+          />
+          <View
+            style={{
+              width: 1,
+              height: 125,
+              backgroundColor: '#ffffffaa',
+              position: 'absolute',
+              top: 49,
+              left: 34,
+              transform: [{ rotate: '23deg' }],
+            }}
+          />
+          <View
+            style={{
+              width: 64,
+              height: 64,
+              backgroundColor: '#ff7655',
+              position: 'absolute',
+              right: 18,
+              top: 26,
+              transform: [{ rotate: '32deg' }],
+              borderWidth: 1,
+              borderColor: 'white',
+            }}
+          >
+            <View
+              style={{ width: 31, height: 31, backgroundColor: '#ffe599' }}
+            />
+            <View
+              style={{
+                width: 31,
+                height: 31,
+                backgroundColor: '#ffe599',
+                alignSelf: 'flex-end',
+              }}
+            />
+          </View>
+        </View>
+        <View style={{ paddingRight: 88 }}>
+          <Text
+            style={{
+              letterSpacing: 2,
+              fontSize: 11,
+              fontWeight: '700',
+              color: '#b5f1e9',
+            }}
+          >
+            SIMULATION
+          </Text>
+          <Text
+            style={{
+              fontSize: 27,
+              fontWeight: '800',
+              letterSpacing: -1,
+              color: 'white',
+              marginVertical: 6,
+            }}
+          >
+            Windward
+          </Text>
+          <Text style={{ fontSize: 14, color: 'white' }}>
+            Kite flying & duels
+          </Text>
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -243,7 +298,7 @@ function Settings({ feedback, setFeedback, privacy }) {
           </View>
         )}
         <Text style={styles.info}>
-          All five games work offline. No account, ads or tracking.
+          All games work offline. No account, ads or tracking.
         </Text>
         <Text style={styles.info}>
           Leaving a game clears the round. Daily Word changes with your device
@@ -274,7 +329,7 @@ export default function Home({
   feedback,
   setFeedback,
 }) {
-  const { width, height, fontScale } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const [active, setActive] = useState(AppState.currentState !== 'background');
 
   useEffect(() => {
@@ -288,7 +343,21 @@ export default function Home({
     if (feedback) NativeModules.LazyPieFeedback?.tap();
     go(id);
   };
-  const cardHeight = Math.min(110, Math.max(100, (height - 255) / 5));
+  const card = id => {
+    const [title, description] = games[id];
+    return (
+      <View key={id} style={{ width: fontScale > 1.45 ? '100%' : '48%' }}>
+        <GameCard {...{ title, description, id }} onPress={() => open(id)} />
+      </View>
+    );
+  };
+  const grid = {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  };
+
   return (
     <View style={styles.page}>
       <Backdrop phase={phase} />
@@ -342,15 +411,68 @@ export default function Home({
             <Library {...{ open, category, select }} />
           ) : (
             <>
+              {NativeModules.KiteFlight && (
+                <FlightTile open={() => NativeModules.KiteFlight.launch()} />
+              )}
+              <Text accessibilityRole="header" style={styles.title}>
+                Word puzzles
+              </Text>
+              <View style={grid}>
+                {card(0)}
+                <View style={{ width: fontScale > 1.45 ? '100%' : '48%' }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Letter Trails"
+                    onPress={() => open(5)}
+                    style={[
+                      styles.card,
+                      {
+                        padding: 14,
+                        minHeight: 139,
+                        backgroundColor: '#b9eddf',
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.row,
+                        { justifyContent: 'space-between', marginBottom: 10 },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.glass,
+                          { width: 46, height: 46, borderRadius: 14 },
+                        ]}
+                      >
+                        <Text style={{ fontSize: 25, color: '#176f68' }}>
+                          ↝
+                        </Text>
+                      </View>
+                      <Arrow />
+                    </View>
+                    <Text style={[styles.title, { fontSize: 17 }]}>
+                      Letter Trails
+                    </Text>
+                    <Text style={styles.description}>Slide to connect</Text>
+                  </Pressable>
+                </View>
+              </View>
               <Shelf open={open} />
-              {games.map(([title, description], id) => (
-                <GameCard
-                  key={title}
-                  {...{ title, description, id, phase, width, fontScale }}
-                  height={cardHeight}
-                  onPress={() => open(id)}
-                />
-              ))}
+              <Text accessibilityRole="header" style={styles.title}>
+                Logic & strategy
+              </Text>
+              <View style={grid}>
+                {card(1)}
+                {card(2)}
+              </View>
+              <Text accessibilityRole="header" style={styles.title}>
+                Memory & movement
+              </Text>
+              <View style={grid}>
+                {card(3)}
+                {card(4)}
+              </View>
             </>
           )}
         </ScrollView>

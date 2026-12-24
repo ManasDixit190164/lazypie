@@ -1,3 +1,5 @@
+import Play from './words/Play';
+import { catalog } from './words/rules';
 import Home from './Home';
 import { Launch, Reveal } from './Motion';
 import React, { useState, useEffect } from 'react';
@@ -390,7 +392,7 @@ function Word() {
   );
 }
 const privacy =
-  'LazyPie works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.';
+  'LazyPie works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. Word game scores stay in memory for this session. Share result opens your device share sheet with the game title and time. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.';
 const games = [
   ['Daily Word', 'Solve today’s word', orange, Word],
   ['Tic-Tac-Toe', 'Solo or pass and play', mint, Tic],
@@ -404,24 +406,43 @@ const games = [
   ['Slide Eight', 'Order the tiles', sun, Slide],
 ];
 export default function App() {
+  const [offsets] = useState(() =>
+    catalog.map(() => Math.floor(Math.random() * 720)),
+  );
+  const [category, select] = useState(0);
+  const [scores, saveScores] = useState({});
+  const [rounds, update] = useState({});
   const [feedback, setFeedback] = useState(true);
   const [id, go] = useState(-1),
     [round, reset] = useState(0);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (id === -1) return false;
-      go(-1);
+      if (id >= 5 && scores[id]?.last === (rounds[id] || 0))
+        update(prev => ({ ...prev, [id]: (prev[id] || 0) + 1 }));
+      go(id >= 5 ? -3 : -1);
       return true;
     });
     return () => sub.remove();
-  }, [id]);
-  const [title, , color, Game] = games[id] || [];
+  }, [id, scores, rounds]);
+  const entry = catalog[id - 5];
+  const [title, , color, Game] = entry
+    ? [entry[1], null, entry[3], Play]
+    : games[id] || [];
+  const index = rounds[id] || 0;
+  const next = () =>
+    entry
+      ? update(prev => ({ ...prev, [id]: (prev[id] || 0) + 1 }))
+      : reset(round + 1);
   return (
     <SafeAreaProvider>
       <Launch>
         <StatusBar barStyle="dark-content" />
         {!Game ? (
           <Home
+            library={id === -3}
+            category={category}
+            select={select}
             feedback={feedback}
             setFeedback={setFeedback}
             games={games}
@@ -430,9 +451,11 @@ export default function App() {
             privacy={privacy}
           />
         ) : (
-          <SafeAreaView style={{ flex: 1, backgroundColor: cream }}>
+          <SafeAreaView
+            style={{ flex: 1, backgroundColor: entry ? '#f6f4ff' : cream }}
+          >
             <ScrollView
-              key={id}
+              key={entry ? id + '-' + index : id}
               contentContainerStyle={{
                 width: '100%',
                 maxWidth: 490,
@@ -442,15 +465,52 @@ export default function App() {
               }}
             >
               <View style={{ ...row, justifyContent: 'space-between' }}>
-                <Button onPress={() => go(-1)}>‹ Games</Button>
-                <Button bg={color} onPress={() => reset(round + 1)}>
+                <Button
+                  onPress={() => {
+                    if (entry && scores[id]?.last === index) next();
+                    go(entry ? -3 : -1);
+                  }}
+                >
+                  {entry ? '‹ Words' : '‹ Games'}
+                </Button>
+                <Button bg={color} onPress={next}>
                   {id === 0 ? 'Restart' : 'New round'}
                 </Button>
               </View>
               <T size={34}>{title}</T>
               <Reveal key={round}>
                 <View style={{ gap: 16 }}>
-                  <Game />
+                  {entry ? (
+                    <Play
+                      score={scores[id]}
+                      record={(seconds, won) =>
+                        saveScores(prev => {
+                          const old = prev[id] || {
+                            wins: 0,
+                            played: 0,
+                            best: Infinity,
+                          };
+                          return {
+                            ...prev,
+                            [id]: {
+                              last: index,
+                              played: old.played + 1,
+                              wins: old.wins + Number(won),
+                              best: won
+                                ? Math.min(old.best, seconds)
+                                : old.best,
+                            },
+                          };
+                        })
+                      }
+                      offset={offsets[id - 5]}
+                      game={entry}
+                      index={index}
+                      next={next}
+                    />
+                  ) : (
+                    <Game />
+                  )}
                 </View>
               </Reveal>
             </ScrollView>

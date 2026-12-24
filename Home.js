@@ -1,3 +1,4 @@
+import { Shelf, Library } from './words/Library';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -263,6 +264,9 @@ function Settings({ feedback, setFeedback, privacy }) {
   );
 }
 export default function Home({
+  library,
+  category,
+  select,
   games,
   go,
   settings,
@@ -290,7 +294,7 @@ export default function Home({
       <Backdrop phase={phase} />
       <SafeAreaView style={{ flex: 1 }}>
         <ScrollView
-          key={settings ? 'settings' : 'games'}
+          key={settings ? 'settings' : library ? 'library' : 'games'}
           contentContainerStyle={[
             styles.body,
             { paddingTop: height < 740 ? 18 : 30 },
@@ -308,35 +312,46 @@ export default function Home({
           >
             <View style={{ flex: 1 }}>
               <Text accessibilityRole="header" style={styles.heading}>
-                {settings ? 'Settings' : 'LazyPie'}
-                {!settings && <Text style={{ color: '#865bdf' }}>.</Text>}
+                {settings ? 'Settings' : library ? 'Word Games' : 'LazyPie'}
+                {!settings && !library && (
+                  <Text style={{ color: '#865bdf' }}>.</Text>
+                )}
               </Text>
-              {!settings && <Text style={styles.subtitle}>MINI GAMES</Text>}
+              {!settings && !library && (
+                <Text style={styles.subtitle}>MINI GAMES</Text>
+              )}
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={settings ? 'Back to games' : 'Settings'}
-              onPress={() => open(settings ? -1 : -2)}
+              accessibilityLabel={
+                settings || library ? 'Back to games' : 'Settings'
+              }
+              onPress={() => open(settings || library ? -1 : -2)}
               style={({ pressed }) => [
                 styles.glass,
                 styles.control,
                 { opacity: pressed ? 0.7 : 1 },
               ]}
             >
-              {settings ? <Arrow back /> : <Sliders />}
+              {settings || library ? <Arrow back /> : <Sliders />}
             </Pressable>
           </View>
           {settings ? (
             <Settings {...{ feedback, setFeedback, privacy }} />
+          ) : library ? (
+            <Library {...{ open, category, select }} />
           ) : (
-            games.map(([title, description], id) => (
-              <GameCard
-                key={title}
-                {...{ title, description, id, phase, width, fontScale }}
-                height={cardHeight}
-                onPress={() => open(id)}
-              />
-            ))
+            <>
+              <Shelf open={open} />
+              {games.map(([title, description], id) => (
+                <GameCard
+                  key={title}
+                  {...{ title, description, id, phase, width, fontScale }}
+                  height={cardHeight}
+                  onPress={() => open(id)}
+                />
+              ))}
+            </>
           )}
         </ScrollView>
       </SafeAreaView>

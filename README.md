@@ -18,6 +18,8 @@ Windward uses OpenGL ES 2.0 to render perspective sail meshes, bending tails and
 
 ### Tilt and local duels
 
+Choose Customize in the hangar to save a sail color, adjust tilt speed or toggle vibration. Feedback follows Android system settings. On a typical home Wi-Fi network, Join pre-fills the shared address prefix. Complete the address and enter the six-digit code.
+
 On devices with Android rotation sensors, select Tilt in the hangar. Hold the phone steady at launch, then tilt to steer. Center resets neutral. Drag temporarily takes priority. Touch remains available on phones without motion sensors.
 
 Install the same build on both Android phones and connect them to the same trusted private IPv4 Wi-Fi network. On both devices select Wi-Fi duel. One player chooses Host, the other chooses Join and enters the displayed address and six-digit code. No cloud service, port forwarding or internet connection is needed. Guest Wi-Fi with client isolation may prevent pairing. A new room is needed after disconnection. Host waits up to two minutes per connection attempt.

@@ -29,6 +29,7 @@ internal class WifiRoom(private val host:Activity,private val joined:(LocalMatch
         }
         if(link==null){message("Connect both phones to the same private Wi-Fi first.");return}
         val local=link.address
+        val prefix=local.hostAddress!!.substringBeforeLast('.')+"."
         val subnet=IpPrefixCompat(local,link.prefixLength)
         fun connect(peer:InetAddress?,code:Int){
             val hosting=peer==null
@@ -62,7 +63,9 @@ internal class WifiRoom(private val host:Activity,private val joined:(LocalMatch
                 setPadding(pad,0,pad,0)
             }
             val address=EditText(host).apply {
-                hint="Host address, e.g. 192.168.1.12"
+                hint="Host address"
+                if(link.prefixLength>=24)setText(prefix)
+                setSelection(text.length)
                 keyListener=android.text.method.DigitsKeyListener.getInstance("0123456789.")
                 setSingleLine()
             }

@@ -1,6 +1,7 @@
 package com.lazypie
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.opengl.GLSurfaceView
 import android.widget.FrameLayout
 import android.content.Intent
@@ -92,6 +93,38 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private val prefs=host.getSharedPreferences("windward",Context.MODE_PRIVATE)
     private var best=0
     private val motion=Tilt(host)
+    private var skin=prefs.getInt("skin",0)
+    private var feedback=prefs.getBoolean("feedback",true)
+    private var speed=prefs.getInt("speed",1)
+    private val gains=floatArrayOf(.65f,1f,1.4f)
+    private val speedNames=arrayOf("Gentle","Normal","Fast")
+    private val colors=arrayOf("Original","Jade","Berry","Cobalt")
+    private var high=false
+    private var lastPulse=0L
+    private fun customize(){
+        val items=arrayOf("Sail color · "+colors[skin],"Tilt speed · "+speedNames[speed],
+            "Vibration · "+if(feedback)"On" else "Off")
+        AlertDialog.Builder(host).setTitle("Customize flight").setItems(items){_,choice->
+            when(choice){
+                0->AlertDialog.Builder(host).setTitle("Sail color").setSingleChoiceItems(colors,skin){d,i->
+                    skin=i;prefs.edit().putInt("skin",i).apply();invalidate();d.dismiss()
+                }.show()
+                1->AlertDialog.Builder(host).setTitle("Tilt speed").setSingleChoiceItems(speedNames,speed){d,i->
+                    speed=i;prefs.edit().putInt("speed",i).apply();d.dismiss()
+                }.show()
+                else->{feedback=!feedback;prefs.edit().putBoolean("feedback",feedback).apply();customize()}
+            }
+        }.setNegativeButton("Done",null).show()
+    }
+    private fun pulse(g:Flight,scored:Boolean){
+        val rising=!high && g.tension>.83f
+        if(g.tension<.60f)high=false else if(rising)high=true
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(feedback && !otherPaused && (scored || rising && now-lastPulse>900)){
+            performHapticFeedback(if(scored)HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.CLOCK_TICK)
+            lastPulse=now
+        }
+    }
     private var gyro=motion.available && prefs.getBoolean("tilt",false)
     private var match:LocalMatch?=null
     private var multiplayer=false
@@ -149,6 +182,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         invalidate()
     }
     private fun start(duel:Boolean){
+        high=false;motion.sensitivity=gains[speed]
         multiplayer=match!=null;otherPaused=false;cuts=0
         game=Flight(duel,agile,if(hard)2 else 1,multiplayer)
         best=prefs.getInt(if(duel)"duel" else "gates",0)
@@ -186,10 +220,10 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         lens=if(preview)Viewport(width/scale,height/scale)
              else Viewport(width/scale,height/scale,pan,tilt,zoom)
         val l=lens
-        rooftop.frame=if(preview)AirFrame(l,dusk=evening,dart=agile)
+        rooftop.frame=if(preview)AirFrame(l,dusk=evening,dart=agile,skin=skin)
             else AirFrame(l,g.time,evening,agile,g.x,g.y,
                 (-g.vx*.0018f+g.wind*.006f).coerceIn(-.78f,.78f),
-                g.distance,g.duel,g.rx,g.ry,g.loose>0,!g.duel,g.ringX,g.ringY)
+                g.distance,g.duel,g.rx,g.ry,g.loose>0,!g.duel,g.ringX,g.ringY,skin)
         surface.requestRender()
         if(preview){
             tether(c,158f,350f,200f,235f,white,3f)
@@ -212,6 +246,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     override fun onDraw(c:Canvas){
         val g=game
         if(mode==1){
+            val before=g.points+g.rival
             val now=System.nanoTime()
             if(last!=0L)accumulator+=min(.05f,(now-last)*1e-9f)
             last=now
@@ -235,6 +270,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
                 accumulator-=1f/120
             }
             match?.let{networkFrame(g,it)}
+            pulse(g,before!=g.points+g.rival)
             if(g.over){
                 val score=if(g.duel) g.points*100+g.caught*50 else ceil(g.time).toInt()
                 if(!multiplayer && (best==0||if(g.duel)score>best else score<best)){
@@ -251,7 +287,8 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             text(c,"Windward",200f,125f,49f,white,true)
             paint.clearShadowLayer()
             box(c,16f,323f,368f,457f,29f,ink)
-            text(c,"Choose your kite",200f,374f,21f,white,true)
+            text(c,"Your kite",108f,370f,21f,white,true)
+            button(c,206f,339f,160f,"Customize",0xff324666.toInt(),white)
             button(c,34f,401f,160f,"Delta · steady",if(!agile)mint else white)
             button(c,206f,401f,160f,"Dart · agile",if(agile)mint else white)
             button(c,34f,462f,160f,if(evening)"Dusk" else "Daylight",sun)
@@ -321,6 +358,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{
                 when(mode){
                     0->if(x in 34f..366f)when{
+                        y in 339f..389f&&x>=206f->customize()
                         y in 401f..451f->agile=x>200
                         y in 462f..512f->if(x<200){evening=!evening}else hard=!hard
                         y in 520f..570f->if(x>200)room.open(agile,::disconnected) else if(motion.available){

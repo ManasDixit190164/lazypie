@@ -25,7 +25,7 @@ internal data class AirFrame(
     val lens:Viewport=Viewport(), val time:Float=0f, val dusk:Boolean=false,
     val dart:Boolean=false, val x:Float=200f, val y:Float=235f, val bank:Float=-.25f,
     val range:Float=280f, val duel:Boolean=false, val rx:Float=0f, val ry:Float=0f,
-    val loose:Boolean=false, val gate:Boolean=false, val gx:Float=0f, val gy:Float=0f
+    val loose:Boolean=false, val gate:Boolean=false, val gx:Float=0f, val gy:Float=0f, val skin:Int=0
 )
 
 internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
@@ -172,6 +172,7 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
         }
         if(state.duel)fly(state.rx,state.ry,635f+sin(t)*60,
             if(state.loose)t*3 else -.45f*cos(t),2f)
+        glUniform1f(glGetUniformLocation(sail,"skin"),state.skin.toFloat())
         fly(state.x,state.y,state.range,state.bank,if(state.dart)1f else 0f)
     }
 
@@ -218,6 +219,7 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
             }
         """
         const val FRAGMENT="""
+            uniform mediump float skin;
             precision mediump float;
             varying mediump vec2 uv;
             varying mediump float light;
@@ -232,6 +234,11 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
                 if(kind.x==3.)base=vec3(.015,.55,.41);
                 if(kind.x==4.)base=vec3(.96,.1,.38);
                 if(kind.x==5.)base=gold;
+                if(kind.x<1.5){
+                    if(skin==1.)base=vec3(.0,.45,.43);
+                    if(skin==2.)base=vec3(.82,.05,.33);
+                    if(skin==3.)base=vec3(.09,.25,.88);
+                }
                 vec3 c=base;
                 if(kind.y==1.){
                     c=uv.y<.2?ink:(fract(uv.x*8.-t*.5)<.27?gold:ivory);

@@ -53,8 +53,9 @@ internal class Tilt(private val activity:Activity):SensorEventListener {
         dy+=(speed(atan2(sin(delta),cos(delta)))-dy)*.20f
     }
     private fun speed(angle:Float)=sign(angle)*((abs(angle)-.045f)*850f).coerceIn(0f,295f)
+    var sensitivity=1f
     fun steer(game:Flight,dt:Float){
-        game.targetX=(game.targetX+dt*dx).coerceIn(30f,370f)
-        game.targetY=(game.targetY+dt*dy).coerceIn(127f,548f)
+        game.targetX=(game.targetX+dt*dx*sensitivity).coerceIn(30f,370f)
+        game.targetY=(game.targetY+dt*dy*sensitivity).coerceIn(127f,548f)
     }
 }

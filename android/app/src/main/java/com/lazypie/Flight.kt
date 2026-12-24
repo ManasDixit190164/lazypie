@@ -3,7 +3,7 @@ package com.lazypie
 import kotlin.math.*
 
 // Coordinates in a 400 x 800 airspace. Advance in 1/120 s steps.
-class Flight(val duel:Boolean, val agile:Boolean, val level:Int = 1) {
+class Flight(val duel:Boolean, val agile:Boolean, val level:Int = 1, val human:Boolean = false) {
     var time=0f
     var x=124f; var y=300f
     var vx=0f; var vy=0f
@@ -63,6 +63,7 @@ class Flight(val duel:Boolean, val agile:Boolean, val level:Int = 1) {
         x=(x+vx*dt).coerceIn(28f,372f)
         y=(y+vy*dt).coerceIn(120f,566f)
         tension=(.18f+abs(wind)/120f+hypot(vx,vy)/630f+max(0,reel)*.2f).coerceAtMost(1f)
+        if(human)return
         if(!duel){
             if(hypot(x-ringX,y-ringY)<27f){
                 points++;announce("Gate $points / 8")

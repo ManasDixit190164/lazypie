@@ -12,7 +12,7 @@ class FlightCheck {
         }
     }
     public static void main(String[] args) {
-        Flight lines = new Flight(true,false,1);
+        Flight lines = new Flight(true,false,1,false);
         lines.setAnchorY(641);
         lines.setX(310);
         lines.setRx(140);
@@ -24,7 +24,7 @@ class FlightCheck {
         lines.setRx(252);
         assert !lines.getCrossing();
         for (boolean agile : new boolean[]{true,false}) {
-            Flight f = new Flight(false,agile,1);
+            Flight f = new Flight(false,agile,1,false);
             f.setReel(1);
             step(f,180);
             assert f.getY() > 500 && f.getDistance()==345;
@@ -41,7 +41,7 @@ class FlightCheck {
             float stopped = f.getTime();
             step(f,120);
             assert f.getTime()==stopped;
-            Flight duel=new Flight(true,agile,2);
+            Flight duel=new Flight(true,agile,2,false);
             duel.pull();
             assert duel.getPoints()==0;
             for(int i=0;i<10000 && !duel.getOver();i++){
@@ -57,7 +57,7 @@ class FlightCheck {
                 step(duel,1);
             }
             assert duel.getPoints()==3 && duel.getCaught()>0;
-            Flight loss=new Flight(true,agile,1);
+            Flight loss=new Flight(true,agile,1,false);
             for(int j=0;j<240;j++){loss.setTargetX(370);step(loss,100);}
             assert loss.getRival()==3;
         }

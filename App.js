@@ -392,7 +392,7 @@ function Word() {
   );
 }
 const privacy =
-  'LazyPie works offline. It does not require an account or collect, transmit, sell or share personal information. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. Windward best scores are saved on this device. Word game scores stay in memory for this session. Share result opens your device share sheet with the game title and time. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 15 December 2026.';
+  'LazyPie works offline. No account is required. Solo games need no network. In an optional Windward Wi-Fi duel, the two phones exchange local network addresses, a room code, controls, kite positions and scores directly. Use a trusted Wi-Fi network. The connection is not encrypted. No game data is sent to a cloud server. Motion readings for tilt controls stay on your device. Game moves are held in memory and cleared when you leave the game. The daily puzzle uses your device date. Windward best scores and tilt preference are saved on this device. Word game scores stay in memory for this session. Share result opens your device share sheet with the game title and time. There are no advertising or analytics services in this version.\n\nParents and guardians may contact ZEPTIK APPS at contact.zeptik@gmail.com. Please do not send personal information about children.\n\nEffective 24 December 2026.';
 const games = [
   ['Daily Word', 'Solve today’s word', orange, Word],
   ['Tic-Tac-Toe', 'Solo or pass and play', mint, Tic],

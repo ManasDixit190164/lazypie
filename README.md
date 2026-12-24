@@ -16,6 +16,16 @@ Open the Simulation tile and choose Delta or Dart. Drag in the sky to steer. The
 
 Windward uses OpenGL ES 2.0 to render perspective sail meshes, bending tails and course rings over an original generated Delhi rooftop backdrop. Canvas draws the hand, projected strings and controls. Pinch in a duel to zoom. Pull and Release change both height and range. The skyline is a fixed image with limited camera travel. No map downloads are needed. Flight.kt advances the simulation in fixed steps. To check the physics after an Android release build, run the command in android/checks/FlightCheck.java with the Kotlin classes and Kotlin standard library on the classpath.
 
+### Tilt and local duels
+
+On devices with Android rotation sensors, select Tilt in the hangar. Hold the phone steady at launch, then tilt to steer. Center resets neutral. Drag temporarily takes priority. Touch remains available on phones without motion sensors.
+
+Install the same build on both Android phones and connect them to the same trusted private IPv4 Wi-Fi network. On both devices select Wi-Fi duel. One player chooses Host, the other chooses Join and enters the displayed address and six-digit code. No cloud service, port forwarding or internet connection is needed. Guest Wi-Fi with client isolation may prevent pairing. A new room is needed after disconnection. Host waits up to two minutes per connection attempt.
+
+Both players see their own kite on the left initially. Cross the lines and tap Cut. The host scores the first valid cut. Simultaneous cuts cancel each other. First to three wins. Pause stops both players until both resume. Return to the hangar to disconnect. Pinch zoom and catching loose kites are solo features.
+
+The host listens on the selected Wi-Fi interface only (TCP port 45327). The room code prevents accidental joins. Messages are unencrypted. Use a trusted network. RoomCheck.java exercises both peers on loopback with the same classpath as FlightCheck.java.
+
 ## Word Games
 
 Open Word Games from Home. The library includes 22 new games, alongside the original Daily Word on Home.

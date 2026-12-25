@@ -82,11 +82,11 @@ android {
 
     namespace "com.lazypie"
     defaultConfig {
-        applicationId "com.zeptik.lazypie"
+        applicationId(project.findProperty("lazypie.applicationId") ?: "com.zeptik.lazypie")
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 11
-        versionName "1.6.2"
+        versionCode 13
+        versionName "1.8.0"
     }
     signingConfigs {
         if (props.exists()) {

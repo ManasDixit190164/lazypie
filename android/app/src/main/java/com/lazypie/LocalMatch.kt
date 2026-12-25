@@ -7,14 +7,20 @@ import kotlin.math.*
 
 internal data class Pad(val x:Float=124f,val y:Float=300f,val reel:Int=0,
                         val cut:Int=0,val dart:Boolean=false,val paused:Boolean=false){
+    var line:Int=1
+    var tail:Int=1
     fun write(out:DataOutputStream){
         out.writeFloat(x); out.writeFloat(y); out.writeInt(reel)
         out.writeInt(cut); out.writeBoolean(dart); out.writeBoolean(paused)
+        out.writeInt(line); out.writeInt(tail)
     }
     companion object {
         fun read(input:DataInputStream)=with(input){
-            Pad(readFloat(),readFloat(),readInt(),readInt(),readBoolean(),readBoolean()).also {
+            val pad=Pad(readFloat(),readFloat(),readInt(),readInt(),readBoolean(),readBoolean())
+            pad.line=readInt(); pad.tail=readInt()
+            pad.also {
                 require(it.x in 28f..372f && it.y in 120f..566f && it.reel in -1..1)
+                require(it.line in 0..2 && it.tail in 0..2)
             }
         }
     }
@@ -53,15 +59,17 @@ internal data class Round(val a:Pilot,val b:Pilot,val time:Float,val wind:Float,
 
 // Each phone sees its own pilot on the left. Reflect the other player's bearing.
 internal class Referee(first:Pad,second:Pad){
-    private val a=Flight(true,first.dart,1,true)
-    private val b=Flight(true,second.dart,1,true)
+    private val a=Flight(true,first.dart,1,true).apply{line=first.line;tail=first.tail}
+    private val b=Flight(true,second.dart,1,true).apply{line=second.line;tail=second.tail}
     private var lastA=0
     private var lastB=0
     private fun steer(f:Flight,p:Pad){
         f.targetX=p.x; f.targetY=p.y; f.reel=p.reel
+        f.line=p.line; f.tail=p.tail
     }
     private fun reset(f:Flight){
         f.x=124f; f.y=300f; f.vx=0f; f.vy=0f; f.cooldown=1.2f
+        f.loose=0f; f.contact=0f
     }
     fun step(one:Pad,two:Pad,steps:Int):Round{
         val paused=one.paused||two.paused
@@ -70,13 +78,15 @@ internal class Referee(first:Pad,second:Pad){
             repeat(steps){a.tick(1f/120);b.tick(1f/120)}
             a.anchorX=150f; a.anchorY=636f; a.rivalAnchorY=636f
             a.rx=400-b.x; a.ry=b.y
+            b.anchorX=150f; b.anchorY=636f; b.rivalAnchorY=636f
+            b.rx=400-a.x; b.ry=a.y
             val p=one.cut!=lastA && a.cooldown<=0
             val q=two.cut!=lastB && b.cooldown<=0
-            if(p)a.cooldown=.55f
-            if(q)b.cooldown=.55f
-            if(p!=q && a.crossing){
-                if(p)a.points++ else b.points++
-                reset(a);reset(b)
+            if(p!=q){
+                val attacker=if(p)a else b
+                val before=attacker.points
+                attacker.pull()
+                if(attacker.points>before){reset(a);reset(b)}
             }
         }
         lastA=one.cut;lastB=two.cut

@@ -63,7 +63,7 @@ internal class WifiRoom(private val host:Activity,private val joined:(LocalMatch
                 setPadding(pad,0,pad,0)
             }
             val address=EditText(host).apply {
-                hint="Host address"
+                hint="Address shown on the other phone"
                 if(link.prefixLength>=24)setText(prefix)
                 setSelection(text.length)
                 keyListener=android.text.method.DigitsKeyListener.getInstance("0123456789.")
@@ -85,9 +85,9 @@ internal class WifiRoom(private val host:Activity,private val joined:(LocalMatch
             }
         }
         dialog=AlertDialog.Builder(host).setTitle("Wi-Fi duel")
-            .setMessage("Use the same trusted Wi-Fi and app version. Both phones exchange local addresses and unencrypted game data. First to three cuts wins.")
-            .setPositiveButton("Host"){_,_->connect(null,100000+SecureRandom().nextInt(900000))}
-            .setNeutralButton("Join"){_,_->join()}.setNegativeButton("Cancel",null).show()
+            .setMessage("Use the same trusted Wi-Fi and app version. Both phones exchange local addresses and unencrypted game data. First to three cuts wins. One phone creates a room and the other joins it.")
+            .setPositiveButton("Create room"){_,_->connect(null,100000+SecureRandom().nextInt(900000))}
+            .setNeutralButton("Join room"){_,_->join()}.setNegativeButton("Cancel",null).show()
     }
 }
 

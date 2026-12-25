@@ -229,7 +229,7 @@ function FlightTile({ open }) {
             Windward
           </Text>
           <Text style={{ fontSize: 14, color: 'white' }}>
-            Kite flying & duels
+            Kite battles & duels
           </Text>
         </View>
       </Pressable>

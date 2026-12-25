@@ -12,7 +12,8 @@ class ProgressCheck {
         assert first.size() == 1 && first.get(0)[0] == Unlocks.COLOR && first.get(0)[1] == 2;
         assert Unlocks.crossed(600, 600).isEmpty();
         int total = Unlocks.crossed(0, 1_000_000).size();
-        assert total == 9 : "unlockable options " + total;
+        assert total == 13 : "unlockable options " + total;
+        assert Unlocks.count(Unlocks.KITE) == Kites.all.length && Unlocks.count(Unlocks.TAIL) == 4;
         int[] next = Unlocks.next(0);
         assert next != null && next[2] == 500;
         assert Unlocks.next(1_000_000) == null;
@@ -57,6 +58,13 @@ class ProgressCheck {
         assert Daily.advance(new Challenge(Daily.AIR, 300, 200), 250, battleWin) == 300;
         assert Daily.advance(new Challenge(Daily.FIGHTER, 4, 300), 0, battleWin) == 0;
         assert Daily.advance(new Challenge(Daily.FIGHTER, 4, 300), 0, duel) == 2;
+        // A Sky Festival counts its cuts and catches but never clears a Kite Battle level.
+        RoundResult festival = new RoundResult(true, false, false, true, 9, 3, 2, 180, false, false, true);
+        assert Daily.advance(new Challenge(Daily.CUT, 8, 250), 0, festival) == 8;
+        assert Daily.advance(new Challenge(Daily.CATCH, 3, 250), 0, festival) == 3;
+        assert Daily.advance(new Challenge(Daily.CLEAR, 2, 300), 0, festival) == 0;
+        assert Daily.advance(new Challenge(Daily.PERFECT, 1, 400), 0,
+            new RoundResult(true, false, false, true, 6, 0, 0, 180, false, false, true)) == 0;
         System.out.println("Unlock milestones, daily generation, encoding and progress passed.");
     }
 }

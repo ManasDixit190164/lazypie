@@ -79,7 +79,9 @@ class AudioCheck {
         render(all, 2);
         int loud = 0;
         double effectPeak = 0;
-        for (int sound = KiteSynth.TAP; sound <= KiteSynth.START; sound++) {
+        for (int sound = KiteSynth.TAP; sound <= KiteSynth.YANK; sound++) {
+            // Thunder is checked on its own below, because it arrives after the flash.
+            if (sound == KiteSynth.THUNDER) continue;
             all.trigger(sound);
             all.trigger(KiteSynth.CUT);
             float[] burst = render(all, 1.2f);

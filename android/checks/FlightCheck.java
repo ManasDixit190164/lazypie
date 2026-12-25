@@ -18,7 +18,7 @@ class FlightCheck {
             assert f.getLineSag() >= 0 && f.getLineSag() <= 55;
             assert f.getDanger() >= 0 && f.getDanger() <= 1;
             for (Rival r : f.getRivals()) {
-                assert r.getState() >= Rival.FLYING && r.getState() <= Rival.LAUNCHING;
+                assert r.getState() >= Rival.FLYING && r.getState() <= Rival.HOOKED;
                 assert r.getX() > -80 && r.getX() < 480 && r.getY() > 100 && r.getY() < 620;
             }
         }

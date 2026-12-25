@@ -109,6 +109,37 @@ class KiteSynth(private val rate:Int) {
                 crack(.09f,delay)
                 rumble(.2f,delay+.03f)
             }
+            SLICE->{
+                snap(.22f)
+                tone(2600f,to=900f,glide=.12f,amp=.12f,decay=.15f)
+            }
+            HOOK->{
+                tone(880f,amp=.09f,decay=.18f,partial=.2f)
+                tone(1318.5f,amp=.09f,decay=.28f,partial=.2f,delay=.06f)
+            }
+            SNAG->{
+                // Line grinding on metal: a sharp scrape and a short crackle.
+                snap(.16f)
+                tone(3200f,to=2400f,glide=.05f,amp=.06f,decay=.08f)
+                crack(.05f,.02f)
+            }
+            FIREWORK->{
+                crack(.10f,0f)
+                rumble(.10f,.02f)
+                tone(2093f,amp=.04f,decay=.3f,partial=.4f,delay=.1f)
+            }
+            STREAK->{
+                val notes=floatArrayOf(783.99f,987.77f,1174.66f,1567.98f)
+                for(i in notes.indices)tone(notes[i],amp=.10f,decay=.9f,partial=.3f,delay=i*.08f)
+            }
+            FAR_CUT->{
+                snap(.08f)
+                tone(1500f,to=500f,glide=.14f,amp=.05f,decay=.18f)
+            }
+            YANK->{
+                whoosh(.12f)
+                snap(.08f)
+            }
         }
     }
 
@@ -327,6 +358,13 @@ class KiteSynth(private val rate:Int) {
         const val LAUNCH=9
         const val START=10
         const val THUNDER=11
+        const val SLICE=12
+        const val HOOK=13
+        const val SNAG=14
+        const val FIREWORK=15
+        const val STREAK=16
+        const val FAR_CUT=17
+        const val YANK=18
         private const val TABLE_SIZE=4096
         private val TABLE=FloatArray(TABLE_SIZE+1){sin(it*2.0*PI/TABLE_SIZE).toFloat()}
         // Calm D major colours: D, B minor, G and A, eight seconds each.

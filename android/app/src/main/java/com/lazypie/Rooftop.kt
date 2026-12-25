@@ -23,8 +23,8 @@ internal data class Viewport(
     fun worldY(v:Float)=400+tilt+(v-400)/zoom
 }
 
-/** Floats per entry in [AirFrame.rivals]: x, y, depth, angle, design and tail. */
-internal const val RIVAL_STRIDE=6
+/** Floats per entry in [AirFrame.rivals]: x, y, depth, angle, design, tail and sail shape. */
+internal const val RIVAL_STRIDE=7
 internal val NO_RIVALS=FloatArray(0)
 
 internal class AirFrame(
@@ -37,7 +37,9 @@ internal class AirFrame(
     /** Lightning, 0..1. */
     val flash:Float=0f,
     val tail:Int=0, val player:Boolean=true,
-    val rivals:FloatArray=NO_RIVALS
+    val rivals:FloatArray=NO_RIVALS,
+    /** The player's sail shape, an index into [Kites.all]. */
+    val form:Int=Kites.CLASSIC
 )
 
 internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
@@ -77,7 +79,7 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
     private var sailLens=-1; private var sailZoom=-1; private var sailPose=-1
     private var sailKind=-1; private var sailTime=-1; private var sailSkin=-1
     private var sailPower=-1; private var sailGust=-1; private var sailTurbulence=-1
-    private var sailQuality=-1; private var sailTail=-1
+    private var sailQuality=-1; private var sailTail=-1; private var sailForm=-1
     private var sailSunDir=-1; private var sailSunlight=-1; private var sailHaze=-1
 
     init {
@@ -92,7 +94,7 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
         clothEnd=vertices.position()/2
         for(i in 0..95)cell(i/96f,0f,(i+1)/96f,1f)
         ringEnd=vertices.position()/2
-        for(i in 0..31)cell(-1f,i/32f,1f,(i+1)/32f)
+        for(i in 0..63)cell(-1f,i/64f,1f,(i+1)/64f)
         vertices.flip()
     }
 
@@ -180,6 +182,7 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
         sailTurbulence=glGetUniformLocation(sail,"turbulence")
         sailQuality=glGetUniformLocation(sail,"quality")
         sailTail=glGetUniformLocation(sail,"tail")
+        sailForm=glGetUniformLocation(sail,"form")
         sailSunDir=glGetUniformLocation(sail,"sunDir")
         sailSunlight=glGetUniformLocation(sail,"sunlight")
         sailHaze=glGetUniformLocation(sail,"hazeColor")
@@ -337,20 +340,23 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
         glUniform3f(sailSunDir,look.sunDir[0],look.sunDir[1],look.sunDir[2])
         glUniform3f(sailSunlight,look.light[0],look.light[1],look.light[2])
         glUniform3f(sailHaze,look.hazeColor[0],look.hazeColor[1],look.hazeColor[2])
-        fun fly(x:Float,y:Float,z:Float,angle:Float,design:Float,tail:Float){
+        fun fly(x:Float,y:Float,z:Float,angle:Float,design:Float,tail:Float,form:Int){
+            val f=Kites.get(form).form
+            glUniform4f(sailForm,f[0],f[1],f[2],f[3])
             glUniform4f(sailPose,x-200,y-400,z,angle)
             glUniform1f(sailTail,tail)
             glUniform2f(sailKind,design,0f)
             glDrawArrays(GL_TRIANGLES,6,clothEnd-6)
             if(tail>.5f){
-                glUniform2f(sailKind,design,2f)
+                // Ribbon tails use their own pattern and outline.
+                glUniform2f(sailKind,design,if(tail>2.5f)3f else 2f)
                 glDrawArrays(GL_TRIANGLES,ringEnd,vertices.limit()/2-ringEnd)
             }
         }
         val t=state.time
         for(i in 0 until Crowd.count(state.quality)){
             Crowd.kite(i,t,crowd)
-            fly(crowd[0],crowd[1],crowd[2],crowd[3],crowd[4],1f)
+            fly(crowd[0],crowd[1],crowd[2],crowd[3],crowd[4],1f,Kites.CLASSIC)
         }
         if(state.gate){
             glUniform4f(sailPose,state.gx-200,state.gy-400,520f,0f)
@@ -360,10 +366,10 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
         val rivals=state.rivals
         var o=0
         while(o+RIVAL_STRIDE<=rivals.size){
-            fly(rivals[o],rivals[o+1],rivals[o+2],rivals[o+3],rivals[o+4],rivals[o+5])
+            fly(rivals[o],rivals[o+1],rivals[o+2],rivals[o+3],rivals[o+4],rivals[o+5],rivals[o+6].toInt())
             o+=RIVAL_STRIDE
         }
-        if(state.player)fly(state.x,state.y,state.range,state.bank,if(state.dart)1f else 0f,state.tail.toFloat())
+        if(state.player)fly(state.x,state.y,state.range,state.bank,if(state.dart)1f else 0f,state.tail.toFloat(),state.form)
 
         if(look.rain>0f||state.flash>0f){
             // Rain streaks lean with the wind and fall in front of everything.
@@ -589,6 +595,7 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
             uniform float zoom;
             uniform mediump vec2 kind;
             uniform float power,gust,turbulence,tail;
+            uniform vec4 form;
             varying mediump vec2 uv;
             varying mediump vec3 vNormal;
             varying mediump float vDepth;
@@ -605,33 +612,46 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
                     n.xz=rot(.22*sin(t))*n.xz;
                     uv=a;
                 }else{
-                    float width=kind.x==1.?29.:39.;
+                    // form: sail half width, nose length, tail-end length and scale.
+                    float width=form.x;
+                    float reach=a.y<0.?form.y:form.z;
                     float side=1.-abs(a.y);
                     float bow=side*(1.-a.x*a.x);
                     float flutter=sin(phase+5.*a.y)*abs(a.x)*(.65+luff*2.1+gust*2.7+turbulence*1.2);
-                    p=vec3(width*a.x*side,a.y*44.+4.*abs(a.x)*side,
+                    p=vec3(width*a.x*side,a.y*reach+4.*abs(a.x)*side,
                         -(8.5+4.5*power)*bow+flutter);
-                    uv=p.xy/vec2(width,44.);
+                    uv=vec2(p.x/width,p.y/reach);
                     n=normalize(vec3(-.55*a.x*side,-.35*(1.-a.x*a.x)*(a.y<0.?-1.:1.),1.));
-                    if(kind.y==2.){
+                    if(kind.y>1.5){
                         if(tail<.5){
                             p=vec3(0.,0.,-10000.);
                         }else{
-                            float length=tail==1.?1.:1.35;
+                            float ribbons=tail>2.5?1.:0.;
+                            float length=tail==1.?1.:mix(1.35,1.5,ribbons);
                             float width=tail==1.?1.:1.25;
                             float tailWave=sin(phase-8.*a.y)*(4.5+gust*5.5+turbulence*2.);
-                            p=vec3((a.x*(1.5+1.4*a.y)+a.y*11.*sin(phase-8.*a.y))*width+tailWave*.18,
-                                44.+a.y*49.*length,a.y*9.+tailWave*.22);
+                            float body=a.x*(1.5+1.4*a.y);
+                            if(ribbons>.5){
+                                // Paper ribbons tied along a thin string.
+                                float knot=fract(a.y*9.);
+                                body=a.x*(.5+5.5*smoothstep(.1,.3,knot)*(1.-smoothstep(.55,.75,knot)))*(1.-.35*a.y);
+                            }
+                            p=vec3((body+a.y*11.*sin(phase-8.*a.y))*width+tailWave*.18,
+                                form.z+a.y*49.*length,a.y*9.+tailWave*.22);
                         }
                         n=vec3(0.,0.,1.);
                         uv=a;
                     }
+                    // The yaw that follows the bank is bounded, so a kite turned past
+                    // the side or upside down still faces the camera.
+                    float yaw=.31*sin(phase*.75)-.37*sin(pose.w);
                     p.yz=rot(.28+.17*sin(phase*.57))*p.yz;
-                    p.xz=rot(.31*sin(phase*.75)-.37*pose.w)*p.xz;
+                    p.xz=rot(yaw)*p.xz;
                     p.xy=rot(pose.w)*p.xy;
                     n.yz=rot(.28+.17*sin(phase*.57))*n.yz;
-                    n.xz=rot(.31*sin(phase*.75)-.37*pose.w)*n.xz;
+                    n.xz=rot(yaw)*n.xz;
                     n.xy=rot(pose.w)*n.xy;
+                    p*=form.w;
                 }
                 p+=vec3(pose.xy*pose.z/520.,pose.z);
                 vec2 xy=(p.xy*520.-lens.zw*p.z)*zoom;
@@ -679,6 +699,11 @@ internal class Rooftop(private val context:Context):GLSurfaceView.Renderer {
                 if(kind.y==1.){
                     c=uv.y<.2?ink:(fract(uv.x*8.-t*.5)<.27?gold:ivory);
                     c*=(.84+.16*abs(n.z))*(.25+.75*sunlight);
+                }else if(kind.y>2.5){
+                    float k=floor(y*9.);
+                    c=mod(k,2.)<1.?gold:ivory;
+                    if(mod(k,3.)<1.)c=base;
+                    c*=(.78+.22*abs(dot(n,sunDir)))*sunlight;
                 }else if(kind.y==2.){
                     c=fract(y*5.-t*.35)<.23?gold:base;
                     c*=(.78+.22*abs(dot(n,sunDir)))*sunlight;

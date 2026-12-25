@@ -194,19 +194,24 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private var daylight=prefs.getInt("daylight",-1).coerceIn(-1,3)
     private var weather=prefs.getInt("weather",-1).coerceIn(-1,3)
     private var line=prefs.getInt("line",1).coerceIn(0,2)
-    private var tail=prefs.getInt("tail",1).coerceIn(0,2)
-    private var fighter=prefs.getBoolean("dart",false)
+    private var tail=prefs.getInt("tail",1).coerceIn(0,3)
+    /** The player's kite, an index into [Kites.all]. Older builds saved only the Fighter choice. */
+    private var kiteType=prefs.getInt("kite",if(prefs.getBoolean("dart",false))Kites.FIGHTER else Kites.CLASSIC)
+        .coerceIn(0,Kites.all.size-1)
+    private val fighter get()=kiteType==Kites.FIGHTER
+    /** Fight controls: 0 drags the kite, 1 steers its nose with taps and swipes. */
+    private var steering=prefs.getInt("steering",0).coerceIn(0,1)
+    /** Cutting in fights: 0 uses the Cut button, 1 settles cuts as soon as lines cross. */
+    private var cutting=prefs.getInt("cutting",0).coerceIn(0,1)
     private var sound=prefs.getBoolean("sound",true)
     private var music=prefs.getBoolean("music",true)
     private var gyro=motion.available&&prefs.getBoolean("tilt",false)
     private var battleLevel=prefs.getInt("battleLevel",1).coerceAtLeast(1)
 
-    private val kiteNames=arrayOf("Classic","Fighter")
-    private val kiteNotes=arrayOf("Steady","Fast turns")
     private val lineNames=arrayOf("Light","Standard","Strong")
     private val lineNotes=arrayOf("Easy to steer, weaker cuts","Balanced steering and cutting",
         "Stronger cuts, harder to steer")
-    private val tailNames=arrayOf("None","Short","Long")
+    private val tailNames=arrayOf("None","Short","Long","Ribbons")
     private val colorNames=arrayOf("Original","Teal","Pink","Blue","Gold","Orange","Green","Purple")
     private val swatches=intArrayOf(0xff0b2140.toInt(),0xff00736e.toInt(),0xffd10d54.toInt(),0xff1740e0.toInt(),
         0xffffad14.toInt(),0xffff780f.toInt(),0xff048c69.toInt(),0xff5c14a8.toInt())
@@ -214,17 +219,21 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private val weatherChoices=arrayOf("Auto","Clear","Cloudy","Windy","Rain")
     private val qualityNames=arrayOf("Low","Medium","High")
     private val speedNames=arrayOf("Slow","Normal","Fast")
+    private val steeringNames=arrayOf("Drag","Gestures")
+    private val cuttingNames=arrayOf("Tap Cut","Automatic")
     private val courseNames=arrayOf("Easy","Zigzag","Sky high")
     private val medalNames=arrayOf("Completed","Bronze medal","Silver medal","Gold medal")
     private val gains=floatArrayOf(.65f,1f,1.4f)
     private val help=arrayOf(
-        "Steer" to "Drag your finger in the sky to fly your kite.",
-        "Pull" to "Hold Pull to tighten the line. Your kite climbs.",
-        "Release" to "Hold Release to give slack. Your kite drifts down.",
-        "Cut" to "Cross a rival's line, wait for the lines to lock, then tap Cut.",
-        "Catch" to "Fly into a falling kite to catch it for bonus points.",
+        "Steer" to "Drag in the sky to fly your kite. With Gestures, tap beside the kite to turn its nose.",
+        "Pull" to "Hold Pull or swipe down. A pulled kite climbs and flies where its nose points.",
+        "Release" to "Hold Release or swipe up to give line. The kite drops back and starts to spin.",
+        "Yank and run" to "With Gestures, press and hold for a hard yank. Three quick pulls then a release lets it run.",
+        "Cut" to "Tap Cut once crossed lines lock. With Automatic cutting the stronger move wins as lines cross.",
+        "Catch" to "Hook a falling kite's line and hold steady, or fly into it. Pull hard across it to slice it.",
+        "Snags" to "From level 3 a pole stands by your roof. A line caught on it frays and breaks.",
         "Clear the level" to "Cut the target number of kites. You have 3 kites in each level.",
-        "Stay safe" to "Rival kites attack your line. Cut them first or fly away.",
+        "Sky Festival" to "Three minutes in a crowded sky. Every 5 cuts in a row sets off fireworks.",
         "Tournament" to "Beat six named rivals in a row. The first to cut 3 kites wins the match.")
 
     // Round state.
@@ -260,6 +269,10 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private val bolts=java.util.Random()
     private var otherPaused=false
     private var cuts=0
+    private val reader=GestureReader()
+    /** Fireworks, sky lanterns and line sparks. */
+    private val party=Celebration()
+    private var sparkClock=0f
     private val room=WifiRoom(host){session->
         match=session
         begin(true,1)
@@ -291,7 +304,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             editor.putBoolean("own.${Unlocks.COLOR}.$skin",true)
             editor.apply()
         }
-        if(!unlocked(Unlocks.KITE,if(fighter)1 else 0))fighter=false
+        if(!unlocked(Unlocks.KITE,kiteType))kiteType=Kites.CLASSIC
         if(!unlocked(Unlocks.LINE,line))line=1
         if(!unlocked(Unlocks.TAIL,tail))tail=1
         if(!unlocked(Unlocks.COLOR,skin))skin=0
@@ -301,7 +314,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private fun unlocked(category:Int,index:Int)=
         Unlocks.cost(category,index)<=xp||prefs.getBoolean("own.$category.$index",false)
     private fun itemName(category:Int,index:Int)=when(category){
-        Unlocks.KITE->kiteNames[index]+" kite"
+        Unlocks.KITE->Kites.get(index).name+" kite"
         Unlocks.LINE->lineNames[index]+" line"
         Unlocks.TAIL->tailNames[index]+" tail"
         else->colorNames[index]+" color"
@@ -408,10 +421,12 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private fun startBattle(level:Int)=begin(true,level)
     private fun startGate(index:Int){course=index;prefs.edit().putInt("course",index).apply();begin(false,1)}
     private fun startTournament()=begin(true,1,Tournament.flyer(tourRound,season))
+    private fun startFestival()=begin(true,1,null,true)
     private fun restart(){
         val o=game.opponent
         when{
             o!=null->begin(true,1,Tournament.flyer(o.round,o.season))
+            game.festival->startFestival()
             game.battle->startBattle(played)
             !game.duel->startGate(course)
         }
@@ -433,12 +448,18 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private var menuKey=Int.MIN_VALUE
     private var menuCache=Scenes.forLevel(1)
 
-    private fun begin(duel:Boolean,level:Int,opponent:Flyer?=null){
+    private fun begin(duel:Boolean,level:Int,opponent:Flyer?=null,festival:Boolean=false){
         high=false;motion.sensitivity=gains[speed]
-        multiplayer=duel&&match!=null&&opponent==null;otherPaused=false;cuts=0
+        multiplayer=duel&&match!=null&&opponent==null&&!festival;otherPaused=false;cuts=0
         scene=when{
             opponent!=null->opponent.scene
             multiplayer->chosen(Scenes.forLevel(1))
+            festival->{
+                // Festival evenings rotate through the Indian rooftops; every third one is at night.
+                val n=prefs.getInt("festivals",0)
+                chosen(Scene(intArrayOf(Places.JAIPUR,Places.DELHI,Places.VARANASI,Places.JODHPUR)[n%4],
+                    if(n%3==2)Daylight.NIGHT else Daylight.EVENING,Weather.CLEAR))
+            }
             duel->chosen(Scenes.forLevel(level))
             else->{
                 // Gate Run rotates places, but automatic weather stays clear so best times compare fairly.
@@ -446,13 +467,20 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
                 chosen(Scene(rotate.place,rotate.time,Weather.CLEAR))
             }
         }
-        game=Flight(duel,fighter,level,multiplayer,if(multiplayer)Weather.CLEAR else scene.weather,opponent)
+        val type=Kites.get(kiteType)
+        game=Flight(duel,type.agile,level,multiplayer,if(multiplayer)Weather.CLEAR else scene.weather,opponent,festival)
         game.course=course;game.line=line;game.tail=tail
+        if(!multiplayer)game.kite=type
+        // Gestures and automatic cutting apply to kite fights. Gate Runs and Wi-Fi duels keep dragging.
+        game.gestures=game.battle&&steering==1
+        game.autoCut=game.battle&&cutting==1
+        game.hazardPlace=if(game.battle&&(festival||opponent!=null||level>=3))scene.place else -1
         played=level
         best=if(duel)0 else prefs.getInt(gateKey(course),0)
-        tutorial=!multiplayer&&!prefs.getBoolean(if(duel)"battleTutorialDone" else "tutorialDone",false)
+        tutorial=!multiplayer&&!festival&&!prefs.getBoolean(tutorialKey(),false)
         tutorialStep=0;tutorialClock=0f
         game.calm=tutorial&&game.battle
+        reader.cancel();party.clear();sparkClock=0f
         lastMedal=0;newBest=false;resultXp=0;stars=0
         pan=0f;tilt=0f;zoom=1f;zoomTarget=1f;grip=0f
         change(FLIGHT)
@@ -460,11 +488,18 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         if(opponent!=null){
             game.message="${Tournament.roundName(opponent.round)}  ·  ${opponent.name}  ·  First to ${Tournament.FIRST_TO}"
             game.flash=2.8f
-        }else if(game.battle){game.message="Level $level  ·  Cut ${game.goal} kites";game.flash=2.6f}
+        }else if(festival){game.message="Sky Festival  ·  3 minutes  ·  Cut kites in a row";game.flash=2.8f}
+        else if(game.battle){game.message="Level $level  ·  Cut ${game.goal} kites";game.flash=2.6f}
         else if(!duel){game.message=courseNames[course]+" course  ·  8 rings";game.flash=2.2f}
     }
 
     private fun gateKey(index:Int)=if(index==0)"gates" else "gates$index"
+    /** The first fight with Gestures gets its own lesson, even after the drag lesson. */
+    private fun tutorialKey()=when{
+        !game.duel->"tutorialDone"
+        game.gestures->"gestureTutorialDone"
+        else->"battleTutorialDone"
+    }
     private fun medalFor(seconds:Int)=when(course){
         1->when{seconds<=32->3;seconds<=44->2;seconds<=58->1;else->0}
         2->when{seconds<=36->3;seconds<=48->2;seconds<=62->1;else->0}
@@ -477,17 +512,22 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         add("games",1);add("flightSeconds",g.time.toInt())
         val xp:Int
         val o=g.opponent
-        if(o!=null){
+        add("slices",g.slices)
+        if(g.festival){
+            add("cuts",g.points);add("catches",g.caught);add("lost",g.rival);add("festivals",1)
+            if(g.bestStreak>prefs.getInt("festivalBest",0))editor.putInt("festivalBest",g.bestStreak)
+            xp=g.points*100+g.caught*50+g.slices*30+g.bestStreak*40+(if(g.won)200 else 0)
+        }else if(o!=null){
             add("cuts",g.points);add("catches",g.caught);add("lost",g.rival);add("matches",1)
             val title=g.won&&o.round>=Tournament.ROUNDS-1
             if(g.won)add("matchWins",1)
             if(title)add("titles",1)
-            xp=g.points*100+g.caught*50+(if(g.won)Tournament.winXp(o.round,o.season) else 0)+
+            xp=g.points*100+g.caught*50+g.slices*30+(if(g.won)Tournament.winXp(o.round,o.season) else 0)+
                 (if(title)Tournament.TITLE_XP else 0)
         }else if(g.battle){
             add("cuts",g.points);add("catches",g.caught);add("lost",g.rival);add("battles",1)
             if(g.won)add("cleared",1)
-            xp=g.points*100+g.caught*50+(if(g.won)200+100*(g.lives-g.rival) else 0)
+            xp=g.points*100+g.caught*50+g.slices*30+(if(g.won)200+100*(g.lives-g.rival) else 0)
         }else if(g.duel){
             add(if(g.won)"duelWins" else "duelLosses",1)
             xp=g.points*100+(if(g.won)250 else 0)
@@ -502,11 +542,12 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
 
     private fun finishRound(g:Flight){
         val before=xp
+        val festivalBefore=prefs.getInt("festivalBest",0)
         resultXp=awardResult(g)
         // Daily challenges count every finished round and pay their XP straight away.
         loadDaily()
         val round=RoundResult(g.battle,g.duel&&!g.battle,!g.duel,g.won,g.points,g.caught,g.rival,
-            ceil(g.time).toInt(),fighter,g.tournament)
+            ceil(g.time).toInt(),fighter,g.tournament,g.festival)
         finishedChallenges.clear();dailyXp=0
         val editor=prefs.edit()
         for(i in challenges.indices){
@@ -524,7 +565,11 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         if(unlockedNow.isNotEmpty())prefs.edit().putBoolean("unseenUnlocks",true).apply()
         newBest=false
         val o=g.opponent
-        if(o!=null){
+        if(g.festival){
+            newBest=g.bestStreak>festivalBefore
+            stars=if(g.won)1 else 0
+            audio.play(if(g.won)KiteSynth.WIN else KiteSynth.FAIL)
+        }else if(o!=null){
             playedRound=o.round;playedSeason=o.season
             titleWon=g.won&&o.round>=Tournament.ROUNDS-1
             // Only the match at the top of the ladder moves it on.
@@ -553,7 +598,13 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
 
     // ---- Settings ----
 
-    private fun setKite(i:Int){if(locked(Unlocks.KITE,i))return;fighter=i==1;prefs.edit().putBoolean("dart",fighter).apply()}
+    private fun setKite(i:Int){
+        if(locked(Unlocks.KITE,i))return
+        kiteType=i
+        prefs.edit().putInt("kite",i).putBoolean("dart",i==Kites.FIGHTER).apply()
+    }
+    private fun setSteering(i:Int){steering=i;prefs.edit().putInt("steering",i).apply()}
+    private fun setCutting(i:Int){cutting=i;prefs.edit().putInt("cutting",i).apply()}
     private fun setLine(i:Int){if(locked(Unlocks.LINE,i))return;line=i;prefs.edit().putInt("line",i).apply()}
     private fun setTail(i:Int){if(locked(Unlocks.TAIL,i))return;tail=i;prefs.edit().putInt("tail",i).apply()}
     private fun setSkin(i:Int){if(locked(Unlocks.COLOR,i))return;skin=i;prefs.edit().putInt("skin",i).apply()}
@@ -575,9 +626,11 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         toast(reason)
     }
     private fun syncPad(){
-        match?.pad=Pad(game.targetX,game.targetY,game.reel,cuts,fighter,mode==PAUSE).apply{
+        // Wi-Fi duels share one flight model, so other kites fly like the Classic or the Fighter
+        // and ribbon tails travel as long tails.
+        match?.pad=Pad(game.targetX,game.targetY,game.reel,cuts,Kites.get(kiteType).agile,mode==PAUSE).apply{
             line=game.line
-            tail=game.tail
+            tail=min(game.tail,2)
         }
     }
     private fun networkFrame(g:Flight,session:LocalMatch){
@@ -608,9 +661,17 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         val now=System.nanoTime()
         if(last!=0L)accumulator+=min(.05f,(now-last)*1e-9f)
         last=now
+        // A still press in the sky becomes a yank once it has been held long enough.
+        if(g.gestures&&drag>=0&&pinch==0f&&reader.poll(touchSeconds(android.os.SystemClock.uptimeMillis()))==GestureReader.HOLD)
+            gesture(GestureReader.HOLD,0f)
         while(accumulator>=STEP){
-            if(gyro&&drag<0&&pinch==0f&&!otherPaused)motion.steer(g,STEP)
+            if(gyro&&!g.gestures&&drag<0&&pinch==0f&&!otherPaused)motion.steer(g,STEP)
             if(!multiplayer)g.tick(STEP)
+            party.tick(STEP,g.wind)
+            if(g.snagged){
+                sparkClock-=STEP
+                if(sparkClock<=0f){party.scrape(g.sparkX,g.sparkY);sparkClock=.12f}
+            }
             else if(!otherPaused){
                 g.targetY=(g.targetY-g.reel*195f*STEP).coerceIn(132f,556f)
                 g.flash=max(0f,g.flash-STEP)
@@ -619,7 +680,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
                 tutorialClock+=STEP
                 if(tutorialStep==3&&g.points>0){
                     tutorialStep=4;tutorialClock=0f;g.calm=false
-                    prefs.edit().putBoolean(if(g.duel)"battleTutorialDone" else "tutorialDone",true).apply()
+                    prefs.edit().putBoolean(tutorialKey(),true).apply()
                 }else if(tutorialStep==4&&(tutorialClock>4.5f||g.caught>0))tutorial=false
             }
             zoom+=(zoomTarget-zoom)*.08f
@@ -642,6 +703,19 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         if(e and Flight.EVENT_MISS!=0)audio.play(KiteSynth.MISS)
         if(e and Flight.EVENT_GATE!=0){audio.play(KiteSynth.GATE);buzz(HapticFeedbackConstants.CLOCK_TICK)}
         if(e and Flight.EVENT_LAUNCH!=0)audio.play(KiteSynth.LAUNCH)
+        if(e and Flight.EVENT_SLICE!=0){audio.play(KiteSynth.SLICE);buzz(HapticFeedbackConstants.CLOCK_TICK)}
+        if(e and Flight.EVENT_HOOK!=0)audio.play(KiteSynth.HOOK)
+        if(e and Flight.EVENT_SNAG!=0){audio.play(KiteSynth.SNAG);buzz(HapticFeedbackConstants.LONG_PRESS)}
+        if(e and Flight.EVENT_FAR_CUT!=0)audio.play(KiteSynth.FAR_CUT)
+        if(e and Flight.EVENT_YANK!=0){audio.play(KiteSynth.YANK);buzz(HapticFeedbackConstants.CLOCK_TICK)}
+        if(e and Flight.EVENT_STREAK!=0){
+            // Every five cuts in a row: rockets, then lanterns from the tenth, and a bigger show after that.
+            audio.play(KiteSynth.STREAK)
+            val tier=g.streak/Festival.MILESTONE
+            party.fireworks(4+2*min(tier,3))
+            if(tier>=2)party.lanterns(6+4*min(tier-2,2))
+        }
+        repeat(min(2,party.takeBursts())){audio.play(KiteSynth.FIREWORK)}
         val rising=!high&&g.tension>.83f
         if(g.tension<.60f)high=false else if(rising)high=true
         val clock=android.os.SystemClock.elapsedRealtime()
@@ -649,7 +723,12 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         audio.flying=!otherPaused
         audio.wind=((abs(g.wind)/46f)*.8f+g.gust*.2f).coerceIn(0f,1f)
         audio.gust=g.gust;audio.turbulence=g.turbulence;audio.tension=g.tension
-        audio.reel=if(g.snapped>0f)0 else g.reel
+        audio.reel=when{
+            g.snapped>0f->0
+            g.gestures&&g.surge>.3f->1
+            g.gestures&&g.slack>.3f->-1
+            else->g.reel
+        }
         audio.near=(1f-(g.distance-345f)/275f).coerceIn(0f,1f)
         audio.rub=if(g.battle){
             val i=g.engagedRival()
@@ -735,12 +814,12 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             for(r in g.rivals){
                 if(r.state==Rival.WAITING)continue
                 a[o]=r.x;a[o+1]=r.y;a[o+2]=r.depth;a[o+3]=r.angle
-                a[o+4]=r.design.toFloat();a[o+5]=(1+r.id%2).toFloat()
+                a[o+4]=r.design.toFloat();a[o+5]=(1+r.id%2).toFloat();a[o+6]=r.shape.toFloat()
                 o+=RIVAL_STRIDE
             }
             return a
         }
-        if(g.duel)return floatArrayOf(g.rx,g.ry,635f+sin(g.time)*60f,-.45f*cos(g.time),2f,1f)
+        if(g.duel)return floatArrayOf(g.rx,g.ry,635f+sin(g.time)*60f,-.45f*cos(g.time),2f,1f,0f)
         return NO_RIVALS
     }
 
@@ -871,11 +950,11 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
                 PROFILE,COURSES,DAILY,TOURNAMENT->{px=322f;py=edgeTop+175f;range=640f}
                 SETTINGS,HELP,LEVELS,PLACES->show=false
             }
-            rooftop.frame=AirFrame(lens=l,time=clock,dart=fighter,x=px,y=py,
+            rooftop.frame=AirFrame(lens=l,time=clock,dart=Kites.get(kiteType).paint==1,x=px,y=py,
                 bank=-.18f+.08f*sin(clock*.6f),range=range,skin=skin,
                 power=.62f+.12f*sin(clock*.31f),gust=.12f+.08f*sin(clock*.19f),turbulence=.12f,wind=5f,
                 quality=quality,place=sc.place,daylight=sc.time,weather=sc.weather,flash=flash,
-                tail=tail,player=show)
+                tail=tail,player=show,form=kiteType)
             surface.requestRender()
             drawCrowd(c,l,clock,look)
             if(show){
@@ -884,18 +963,25 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             }
             return
         }
-        rooftop.frame=AirFrame(lens=l,time=g.time,dart=fighter,x=g.x,y=g.y,
-            bank=if(g.snapped>0f)g.time*4f else (-g.vx*.0018f+g.wind*.006f).coerceIn(-.78f,.78f),
+        // With nose steering the sail shows where the nose points; otherwise it leans with the wind.
+        val bank=when{
+            g.snapped>0f->g.time*4f
+            g.nose->g.heading
+            else->(-g.vx*.0018f+g.wind*.006f).coerceIn(-.78f,.78f)
+        }
+        rooftop.frame=AirFrame(lens=l,time=g.time,dart=Kites.get(kiteType).paint==1,x=g.x,y=g.y,
+            bank=bank,
             range=g.distance,gate=!g.duel,gx=g.ringX,gy=g.ringY,skin=skin,power=g.power,gust=g.gust,
             turbulence=g.turbulence,wind=g.wind,quality=quality,place=sc.place,daylight=sc.time,
-            weather=sc.weather,flash=flash,tail=tail,rivals=packRivals(g))
+            weather=sc.weather,flash=flash,tail=tail,rivals=packRivals(g),form=kiteType)
         surface.requestRender()
         drawCrowd(c,l,g.time,look)
+        drawParty(c,l)
         if(g.battle){
             val light=look.people
             for(r in g.rivals){
                 val mood=when{
-                    r.state==Rival.LOOSE||r.state==Rival.WAITING->1
+                    r.state==Rival.LOOSE||r.state==Rival.WAITING||r.state==Rival.HOOKED->1
                     r.cheer>0f->2
                     else->0
                 }
@@ -907,6 +993,15 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
                     Rival.FLYING,Rival.LAUNCHING->tether(c,l.x(r.anchorX),l.y(r.anchorY),l.x(r.x),l.y(r.y),
                         if(r.attack>0f&&r.contact>0f)coral else rivalLines[(r.design-2).coerceIn(0,5)],0f,5f,.9f)
                     Rival.LOOSE->dangle(c,l.x(r.x),l.y(r.y),g.time*3f+r.phase)
+                    Rival.HOOKED->{
+                        // The loose kite hangs from the player's line; the ring fills as it is reeled in.
+                        val hx=l.x(g.anchorX+(g.x-g.anchorX)*r.hookAt)
+                        val hy=l.y(g.anchorY+(g.y-g.anchorY)*r.hookAt)
+                        tether(c,hx,hy,l.x(r.x),l.y(r.y),0xd0fffaf0.toInt(),5f,6f,.8f)
+                        dangle(c,l.x(r.x),l.y(r.y),g.time*3f+r.phase)
+                        ui.ring(c,hx,hy,10f,1.5f,0x66ffffff)
+                        ui.arc(c,hx,hy,10f,3f,sun,g.hookProgress(r))
+                    }
                     else->{}
                 }
                 if(look.lanterns&&(r.state==Rival.FLYING||r.state==Rival.LAUNCHING))kiteLantern(c,l,r.x,r.y,r.depth)
@@ -926,14 +1021,26 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         }else if(g.duel){
             tether(c,l.x(g.anchorX+100),l.y(g.rivalAnchorY),l.x(g.rx),l.y(g.ry),0xffffaa94.toInt(),0f,9f)
         }
+        if(g.battle&&g.hazardPlace>=0)drawPole(c,l,g.hazardPlace,look,g.time)
         val hx=l.x(g.anchorX)
         val hy=l.y(g.anchorY)
         if(g.snapped>0f){
             tether(c,hx,hy,hx+26f,hy-110f,faint,-24f,30f)
         }else{
-            tether(c,hx,hy,l.x(g.x),l.y(g.y),if(g.cutReady())sun else white,
+            // The line meets a short bridle in front of the sail.
+            val kx=l.x(g.x);val ky=l.y(g.y)
+            val k=520f/max(g.distance,200f)*l.zoom*Kites.get(kiteType).form[3]
+            val ddx=hx-kx;val ddy=hy-ky;val dd=max(1f,hypot(ddx,ddy))
+            val bx=kx+ddx/dd*10f*k;val by=ky+ddy/dd*10f*k
+            tether(c,hx,hy,bx,by,if(g.cutReady())sun else white,
                 if(g.duel)0f else (1-g.tension)*g.wind*.36f,
                 if(g.duel)min(g.lineSag,8f) else g.lineSag)
+            bridle(c,kx,ky,bx,by,bank,k)
+            if(g.snagged){
+                val sx=l.x(g.sparkX);val sy=l.y(g.sparkY)
+                ui.ring(c,sx,sy,12f,1.5f,0x66ffffff)
+                ui.arc(c,sx,sy,12f,3f,coral,g.snagWear/Hazards.BREAK)
+            }
             if(look.lanterns)kiteLantern(c,l,g.x,g.y,g.distance)
         }
         tether(c,hx,hy,hx-28,edgeBottom+20f,white,6f,10f)
@@ -971,6 +1078,115 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     }
     private var handLight=1f
     private var handFilter:LightingColorFilter?=null
+
+    /** Two bridle strings from the line to the nose and the lower spine of the player's sail. */
+    private fun bridle(c:Canvas,kx:Float,ky:Float,bx:Float,by:Float,bank:Float,k:Float){
+        val f=Kites.get(kiteType).form
+        val sb=sin(bank);val cb=cos(bank)
+        val up=f[1]*.7f*k;val down=f[2]*.5f*k
+        paint.shader=null;paint.style=Paint.Style.STROKE;paint.strokeWidth=.7f;paint.color=0xccfffaf0.toInt()
+        c.drawLine(bx,by,kx+up*sb,ky-up*cb,paint)
+        c.drawLine(bx,by,kx-down*sb,ky+down*cb,paint)
+        paint.style=Paint.Style.FILL
+    }
+
+    /** The antenna or pole on the next roof, drawn in front of the city and behind the hand. */
+    private fun drawPole(c:Canvas,l:Viewport,place:Int,look:Look,t:Float){
+        // The pole stands beyond the player's parapet, so it disappears behind the wall top.
+        val px=l.x(Hazards.x(place));val top=l.y(Hazards.top(place));val bottom=l.y(Places.WALL_TOP)
+        val light=.45f+.55f*look.people
+        val toward=if(Hazards.x(place)>200f)-1f else 1f
+        paint.shader=null;paint.style=Paint.Style.STROKE;paint.strokeCap=Paint.Cap.ROUND
+        when(Hazards.kind(place)){
+            Hazards.ANTENNA->{
+                paint.color=shade(0xff8e959e.toInt(),light);paint.strokeWidth=2.6f*l.zoom
+                c.drawLine(px,top,px,bottom,paint)
+                paint.strokeWidth=1.5f*l.zoom
+                for(i in 0..3){
+                    val w=(26f-i*5f)*l.zoom;val y=top+(6f+i*11f)*l.zoom
+                    c.drawLine(px-w/2,y,px+w/2,y,paint)
+                }
+                c.drawLine(px,top+6f*l.zoom,px+toward*16f*l.zoom,top-4f*l.zoom,paint)
+            }
+            Hazards.FLAG->{
+                paint.color=shade(0xffa37a45.toInt(),light);paint.strokeWidth=3f*l.zoom
+                c.drawLine(px,top,px,bottom,paint)
+                paint.style=Paint.Style.FILL;paint.color=shade(0xffff8a1e.toInt(),light)
+                val wave=sin(t*4.2f)*4f*l.zoom
+                path.reset();path.moveTo(px,top)
+                path.quadTo(px+toward*18f*l.zoom,top+4f*l.zoom+wave,px+toward*34f*l.zoom,top+9f*l.zoom+wave)
+                path.quadTo(px+toward*18f*l.zoom,top+14f*l.zoom+wave,px,top+20f*l.zoom)
+                path.close();c.drawPath(path,paint)
+            }
+            Hazards.TOWER->{
+                paint.color=shade(0xff9aa1a8.toInt(),light);paint.strokeWidth=1.8f*l.zoom
+                val spread=9f*l.zoom
+                c.drawLine(px-spread,bottom,px-1.5f*l.zoom,top,paint)
+                c.drawLine(px+spread,bottom,px+1.5f*l.zoom,top,paint)
+                paint.strokeWidth=1f*l.zoom
+                // Zigzag bracing between the two legs, widening toward the base.
+                val rung=18f*l.zoom
+                var y=top+14f*l.zoom;var side=-1f
+                while(y<bottom){
+                    val w1=1.5f*l.zoom+(spread-1.5f*l.zoom)*((y-top)/max(1f,bottom-top))
+                    val w2=1.5f*l.zoom+(spread-1.5f*l.zoom)*((y+rung-top)/max(1f,bottom-top))
+                    c.drawLine(px+side*w1,y,px-side*w2,y+rung,paint)
+                    side=-side
+                    y+=rung
+                }
+                paint.style=Paint.Style.FILL
+                paint.color=if(sin(t*3f)>0f)0xffff4a3a.toInt() else 0x66ff4a3a
+                c.drawCircle(px,top-2f*l.zoom,2.6f*l.zoom,paint)
+            }
+            else->{
+                paint.color=shade(0xff6f7880.toInt(),light);paint.strokeWidth=3f*l.zoom
+                c.drawLine(px,top,px,bottom,paint)
+                paint.strokeWidth=2f*l.zoom
+                c.drawLine(px,top,px+toward*16f*l.zoom,top+5f*l.zoom,paint)
+                paint.style=Paint.Style.FILL;paint.color=0xffffe2a0.toInt()
+                c.drawCircle(px+toward*16f*l.zoom,top+8f*l.zoom,3.4f*l.zoom,paint)
+                if(look.lanterns)lantern(c,px+toward*16f*l.zoom,top+8f*l.zoom,16f*l.zoom)
+            }
+        }
+        paint.style=Paint.Style.FILL;paint.strokeCap=Paint.Cap.BUTT
+    }
+
+    /** Fireworks, sky lanterns and line sparks. */
+    private fun drawParty(c:Canvas,l:Viewport){
+        if(!party.busy)return
+        paint.shader=null
+        for(s in party.sparks){
+            if(s.age<0f)continue
+            val f=s.fade
+            val px=l.x(s.x);val py=l.y(s.y)
+            when(s.kind){
+                Celebration.LANTERN->{
+                    val a=min(1f,s.age/1.2f)*min(1f,f*4f)
+                    if(a<.02f)continue
+                    val shader=glow?:RadialGradient(0f,0f,1f,intArrayOf(0xfffff1c4.toInt(),0xb3ffb347.toInt(),0x00ff9a30),
+                        floatArrayOf(0f,.22f,1f),Shader.TileMode.CLAMP).also{glow=it}
+                    c.save();c.translate(px,py);c.scale(s.size*l.zoom,s.size*l.zoom)
+                    paint.style=Paint.Style.FILL;paint.shader=shader;paint.color=Color.argb((a*255).toInt(),255,255,255)
+                    c.drawCircle(0f,0f,1f,paint)
+                    c.restore();paint.shader=null
+                    paint.color=tint(0xffffd27a.toInt(),(a*230).toInt())
+                    c.drawRoundRect(px-2.4f*l.zoom,py-3.2f*l.zoom,px+2.4f*l.zoom,py+3.2f*l.zoom,1.4f,1.4f,paint)
+                }
+                Celebration.ROCKET->{
+                    paint.style=Paint.Style.STROKE;paint.strokeWidth=1.6f;paint.strokeCap=Paint.Cap.ROUND
+                    paint.color=tint(s.color,220)
+                    c.drawLine(px,py,px-s.vx*.03f*l.zoom,py-s.vy*.03f*l.zoom,paint)
+                    paint.style=Paint.Style.FILL;paint.strokeCap=Paint.Cap.BUTT
+                }
+                else->{
+                    paint.style=Paint.Style.FILL
+                    paint.color=tint(s.color,(255*f).toInt().coerceIn(0,255))
+                    c.drawCircle(px,py,max(.6f,s.size*(.5f+.5f*f))*l.zoom,paint)
+                }
+            }
+        }
+        paint.style=Paint.Style.FILL
+    }
 
     // ---- Shared pieces ----
 
@@ -1025,7 +1241,6 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         ui.text(c,text,tx,y+h/2+5.8f,16f,color,ui.bold)
         hit(c,x,y,w,h,h/2,text,TAP,action)
     }
-    private fun kiteColor(i:Int)=if(skin==0)(if(i==1)0xff5c14a8.toInt() else 0xff16305a.toInt()) else swatches[skin]
 
     // ---- Home ----
 
@@ -1045,7 +1260,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         ui.text(c,"KITE BATTLES",22f,edgeTop+152f,11.5f,mint,ui.bold,spacing=.28f)
         ui.noShadow()
 
-        val top=edgeBottom-452f
+        val top=edgeBottom-560f
         // Daily challenges, just above the sheet. Reloads after a cold start or at midnight.
         loadDaily()
         val done=dailyDone.count{it}
@@ -1077,19 +1292,32 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         hit(c,288f,fy+30f,72f,80f,36f,"Play level $battleLevel"){startBattle(battleLevel)}
 
         val gy=fy+154f
-        val kite=if(fighter)1 else 0
         modeCard(c,20f,gy,"Tournament","${Tournament.roundName(tourRound)}  ·  ${Tournament.name(tourRound)}",sun,
             {x,y->ui.trophy(c,x,y,24f,sun)}){change(TOURNAMENT)}
         modeCard(c,206f,gy,"Gate Run","Fly through 8 rings",lilac,{x,y->ui.target(c,x,y,24f,lilac)}){change(COURSES)}
         modeCard(c,20f,gy+120f,"Wi-Fi Duel","Play a friend nearby",mint,{x,y->ui.wifi(c,x,y,24f,mint)}){
-            room.open(fighter,::disconnected)
+            room.open(Kites.get(kiteType).agile,::disconnected)
         }
-        modeCard(c,206f,gy+120f,"My Kite","${kiteNames[kite]}  ·  ${lineNames[line]} line",pink,
+        modeCard(c,206f,gy+120f,"My Kite","${Kites.get(kiteType).name}  ·  ${lineNames[line]} line",pink,
             {x,y->ui.kite(c,x,y-2f,20f,24f,pink,ink)}){change(KITE)}
         if(prefs.getBoolean("unseenUnlocks",false)){
             ui.round(c,272f,gy+120f+24f,42f,20f,10f,sun)
             ui.text(c,"NEW",293f,gy+120f+38f,10f,ink,ui.bold,Paint.Align.CENTER,.12f)
         }
+        // Sky Festival: a full-width card under the grid.
+        val sy=gy+240f
+        ui.round(c,20f,sy,360f,96f,22f,card)
+        ui.outline(c,20f,sy,360f,96f,22f,0x14ffffff)
+        ui.round(c,34f,sy+28f,40f,40f,13f,tint(coral,0x2e))
+        ui.star(c,54f,sy+48f,11f,coral,true)
+        ui.text(c,"Sky Festival",88f,sy+42f,16f,white,ui.bold)
+        val festivalBest=prefs.getInt("festivalBest",0)
+        // The note has to end before the play button at x 326.
+        ui.text(c,ellipsize(if(festivalBest>0)"3 minutes  ·  Best streak $festivalBest" else "3 minutes  ·  Cut kites in a row",
+            228f,12f),88f,sy+62f,12f,soft,ui.regular)
+        ui.circle(c,346f,sy+48f,20f,coral)
+        ui.play(c,348f,sy+48f,14f,white)
+        hit(c,20f,sy,360f,96f,22f,"Sky Festival"){startFestival()}
     }
 
     private fun modeCard(c:Canvas,x:Float,y:Float,title:String,note:String,accent:Int,
@@ -1112,26 +1340,30 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         val next=Unlocks.next(xp)
         heroPill(c,if(next==null)"Everything unlocked" else
             "Next: ${itemName(next[0],next[1])}  ·  "+String.format("%,d XP to go",next[2]-xp),edgeTop+100f)
-        val top=edgeBottom-410f
+        val top=edgeBottom-440f
         sheet(c,top)
         var y=top+32f
         label(c,"KITE",y)
         y+=12f
-        val kite=if(fighter)1 else 0
-        for(i in 0..1){
-            val x=20f+i*186f
-            val selected=kite==i
+        // Icon proportions follow each sail's shape.
+        val icons=arrayOf(floatArrayOf(24f,30f),floatArrayOf(18f,30f),floatArrayOf(27f,26f),floatArrayOf(16f,21f),floatArrayOf(31f,32f))
+        for(i in Kites.all.indices){
+            val x=20f+i*74f
+            val selected=kiteType==i
             val open=unlocked(Unlocks.KITE,i)
-            ui.round(c,x,y,174f,74f,18f,if(selected)tint(mint,0x2e) else card)
-            if(selected)ui.outline(c,x,y,174f,74f,18f,mint,2f)
-            ui.round(c,x+12f,y+15f,40f,44f,13f,if(open)0xe6fffaf0.toInt() else 0x33fffaf0)
-            if(open)ui.kite(c,x+32f,y+35f,24f,30f,kiteColor(i),sun) else ui.lock(c,x+32f,y+37f,20f,soft)
-            ui.text(c,kiteNames[i],x+58f,y+33f,15f,if(open)white else soft,ui.bold)
-            ui.text(c,if(open)kiteNotes[i] else String.format("%,d XP",Unlocks.cost(Unlocks.KITE,i)),
-                x+58f,y+52f,12f,if(open)soft else sun,ui.regular)
-            hit(c,x,y,174f,74f,18f,"Kite: "+kiteNames[i]+if(open)"" else ", locked"){setKite(i)}
+            val type=Kites.all[i]
+            ui.round(c,x,y,64f,82f,18f,if(selected)tint(mint,0x2e) else card)
+            if(selected)ui.outline(c,x,y,64f,82f,18f,mint,2f)
+            ui.round(c,x+12f,y+10f,40f,42f,13f,if(open)0xe6fffaf0.toInt() else 0x33fffaf0)
+            if(open)ui.kite(c,x+32f,y+31f,icons[i][0],icons[i][1],if(skin==0)(if(type.paint==1)0xff5c14a8.toInt() else 0xff16305a.toInt()) else swatches[skin],sun)
+            else ui.lock(c,x+32f,y+33f,18f,soft)
+            ui.text(c,type.name,x+32f,y+71f,11.5f,if(open)white else soft,ui.bold,Paint.Align.CENTER)
+            hit(c,x,y,64f,82f,18f,"Kite: "+type.name+", "+type.note+if(open)"" else ", locked"){setKite(i)}
         }
-        y+=74f+30f
+        y+=82f+22f
+        val chosenKite=Kites.get(kiteType)
+        ui.text(c,chosenKite.name+"  ·  "+chosenKite.note,20f,y,12.5f,soft,ui.regular)
+        y+=28f
         label(c,"LINE",y);y+=12f
         segments(c,20f,y,360f,40f,lineNames,line,"Line",Unlocks.LINE){setLine(it)}
         y+=40f+22f
@@ -1392,7 +1624,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
 
     private fun drawProfile(c:Canvas){
         topBar(c,"Profile")
-        val cy=edgeTop+168f
+        val cy=edgeTop+150f
         ui.round(c,104f,cy-72f,192f,198f,28f,0xc7101e32.toInt())
         ui.circle(c,200f,cy,48f,0x33ffffff)
         ui.ring(c,200f,cy,48f,3f,mint)
@@ -1401,7 +1633,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         ui.text(c,"LEVEL REACHED",200f,cy+82f,11f,mint,ui.bold,Paint.Align.CENTER,.2f)
         ui.text(c,String.format("%,d XP",prefs.getInt("xp",0)),200f,cy+106f,15f,white,ui.bold,Paint.Align.CENTER)
         ui.noShadow()
-        val top=edgeBottom-488f
+        val top=edgeBottom-520f
         sheet(c,top)
         val seconds=prefs.getInt("flightSeconds",0)
         val air=if(seconds>=3600)"${seconds/3600} h ${seconds%3600/60} m" else String.format("%d:%02d",seconds/60,seconds%60)
@@ -1416,12 +1648,14 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             "Best gate time" to (gate?.let{"$it s"}?:"—"),
             "Flights" to prefs.getInt("games",0).toString(),
             "Matches won" to prefs.getInt("matchWins",0).toString(),
-            "Tournament titles" to prefs.getInt("titles",0).toString())
+            "Tournament titles" to prefs.getInt("titles",0).toString(),
+            "Lines sliced" to prefs.getInt("slices",0).toString(),
+            "Best festival streak" to prefs.getInt("festivalBest",0).toString())
         for(i in stats.indices){
-            val x=20f+(i%2)*186f;val y=top+28f+(i/2)*88f
-            ui.round(c,x,y,174f,76f,18f,card)
-            ui.text(c,stats[i].second,x+16f,y+38f,22f,white,ui.heavy)
-            ui.text(c,stats[i].first,x+16f,y+60f,12f,soft,ui.regular)
+            val x=20f+(i%2)*186f;val y=top+26f+(i/2)*80f
+            ui.round(c,x,y,174f,70f,18f,card)
+            ui.text(c,stats[i].second,x+16f,y+34f,22f,white,ui.heavy)
+            ui.text(c,stats[i].first,x+16f,y+55f,12f,soft,ui.regular)
         }
     }
 
@@ -1431,25 +1665,23 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         topBar(c,"Settings")
         val top=edgeTop+88f
         sheet(c,top)
-        var y=top+34f
+        var y=top+30f
         var rows=group(c,y,"SOUND",2)
         toggleRow(c,rows,0,"Sound effects",sound,icon={x,yy->ui.speaker(c,x,yy,20f,mint)}){setSound(!sound)}
         toggleRow(c,rows,1,"Background music",music,icon={x,yy->ui.note(c,x,yy,20f,mint)}){setMusic(!music)}
-        y=rows+2*56f+28f
-        rows=group(c,y,"CONTROLS",3)
-        toggleRow(c,rows,0,"Tilt steering",gyro,enabled=motion.available,
-            note=if(motion.available)null else "Not available on this phone"){setTilt(!gyro)}
-        segmentRow(c,rows,1,"Tilt speed",speedNames,speed){setSpeed(it)}
-        toggleRow(c,rows,2,"Vibration",vibration){setVibration(!vibration)}
-        y=rows+3*56f+28f
-        rows=group(c,y,"GAME",2)
+        y=rows+2*56f+24f
+        rows=group(c,y,"CONTROLS",5)
+        segmentRow(c,rows,0,"Fight controls",steeringNames,steering){setSteering(it)}
+        segmentRow(c,rows,1,"Cutting",cuttingNames,cutting){setCutting(it)}
+        toggleRow(c,rows,2,"Tilt steering",gyro,enabled=motion.available,
+            note=if(!motion.available)"Not available on this phone" else if(steering==1)"Used when dragging" else null){setTilt(!gyro)}
+        segmentRow(c,rows,3,"Tilt speed",speedNames,speed){setSpeed(it)}
+        toggleRow(c,rows,4,"Vibration",vibration){setVibration(!vibration)}
+        y=rows+5*56f+24f
+        rows=group(c,y,"GAME",3)
         linkRow(c,rows,0,"Location & weather",if(place<0)"Each level" else Places.names[place]){change(PLACES)}
         segmentRow(c,rows,1,"Graphics",qualityNames,quality){setQuality(it)}
-        y=rows+2*56f+28f
-        rows=group(c,y,"HELP",1)
-        ui.text(c,"How to play",36f,rows+33f,15f,white,ui.medium)
-        ui.chevron(c,354f,rows+28f,12f,faint,false)
-        hit(c,20f,rows,360f,56f,20f,"How to play"){change(HELP)}
+        linkRow(c,rows,2,"How to play",""){change(HELP)}
     }
 
     private fun group(c:Canvas,y:Float,title:String,rows:Int):Float{
@@ -1490,20 +1722,22 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         val top=edgeTop+88f
         sheet(c,top)
         for(i in help.indices){
-            val y=top+28f+i*78f
+            val y=top+22f+i*68f
             ui.circle(c,42f,y+22f,20f,tint(mint,0x2e))
             when(i){
                 0->ui.finger(c,42f,y+21f,22f,mint)
                 1->ui.arrow(c,42f,y+22f,18f,mint,false)
                 2->ui.arrow(c,42f,y+22f,18f,mint,true)
-                3->ui.scissors(c,42f,y+23f,20f,mint)
-                4->ui.star(c,42f,y+22f,10f,mint,true)
-                5->ui.flag(c,43f,y+22f,20f,mint)
+                3->ui.restart(c,42f,y+22f,18f,mint)
+                4->ui.scissors(c,42f,y+23f,20f,mint)
+                5->ui.star(c,42f,y+22f,10f,mint,true)
                 6->ui.warning(c,42f,y+22f,20f,mint)
+                7->ui.flag(c,43f,y+22f,20f,mint)
+                8->ui.calendar(c,42f,y+22f,18f,mint)
                 else->ui.trophy(c,42f,y+22f,20f,mint)
             }
-            ui.text(c,help[i].first,76f,y+17f,15f,white,ui.bold)
-            ui.wrap(c,help[i].second,76f,y+37f,12.5f,soft,296f)
+            ui.text(c,help[i].first,76f,y+15f,14.5f,white,ui.bold)
+            ui.wrap(c,help[i].second,76f,y+33f,12f,soft,296f)
         }
     }
 
@@ -1531,12 +1765,18 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
 
     // ---- In flight ----
 
-    private fun coach():String?=if(!tutorial)null else if(game.duel)when(tutorialStep){
+    private fun coach():String?=if(!tutorial)null else if(game.duel&&game.gestures)when(tutorialStep){
+        0->"Tap left or right of your kite to turn its nose"
+        1->"Swipe down to pull. It flies where the nose points"
+        2->"Swipe up to give line. The kite drops back and spins"
+        3->if(game.autoCut)"Cross a rival's line while pulling to cut it" else "Cross a line, wait for the lock, then tap Cut"
+        else->"Great cut! Hook the falling kite with your line"
+    }else if(game.duel)when(tutorialStep){
         0->"Drag in the sky to steer your kite"
         1->"Hold Pull to tighten the line"
         2->"Hold Release to let out line"
-        3->"Cross a line, wait for the lock, then tap Cut"
-        else->"Great cut! Fly into the falling kite"
+        3->if(game.autoCut)"Cross a rival's line while holding Pull" else "Cross a line, wait for the lock, then tap Cut"
+        else->"Great cut! Hook or fly into the falling kite"
     }else when(tutorialStep){
         0->"Drag in the sky to steer your kite"
         1->"Hold Pull — your kite climbs"
@@ -1582,6 +1822,10 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         ui.noShadow()
         val big:String;val small:String;val strip:String
         when{
+            g.festival->{
+                val left=ceil(g.timeLeft).toInt()
+                big="${g.streak}";small="STREAK";strip=String.format("%d:%02d",left/60,left%60)
+            }
             g.tournament->{big="${g.points} : ${g.rival}";small="MATCH";strip="FIRST TO ${g.goal}"}
             g.battle->{big="${g.points}";small="CUT";strip="GOAL ${g.goal}"}
             g.duel->{big="${g.points} : ${g.rival}";small="SCORE";strip="FIRST TO 3"}
@@ -1591,13 +1835,26 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         ui.text(c,small,bx+43f,by+42f,9f,white,ui.bold,Paint.Align.CENTER,.18f)
         ui.round(c,bx+6f,by+44f,74f,20f,10f,mint)
         ui.text(c,strip,bx+43f,by+58f,10f,ink,ui.bold,Paint.Align.CENTER,.1f)
-        if(g.battle&&!g.tournament){
+        val livesRow=g.battle&&!g.tournament&&!g.festival
+        if(livesRow){
             // Kites left in this level.
             ui.round(c,bx+6f,by+70f,74f,26f,13f,glass)
             for(i in 0 until g.lives){
                 val left=i<g.lives-g.rival
                 ui.kite(c,bx+21f+i*22f,by+82f,12f,15f,if(left)sun else 0x33ffffff,if(left)ink else 0x33ffffff)
             }
+        }
+        if(g.battle&&(g.festival||g.caught>0||g.slices>0)){
+            // Catches, slices and, in a festival, the best streak and total cuts.
+            val parts=ArrayList<String>(4)
+            if(g.festival){parts.add("Best ${g.bestStreak}");parts.add("${g.points} cut")}
+            if(g.caught>0)parts.add("${g.caught} caught")
+            if(g.slices>0)parts.add("${g.slices} sliced")
+            val text=parts.joinToString("  ·  ")
+            val w=ui.measure(text,10.5f,ui.bold)+22f
+            val right=if(livesRow)bx+2f else bx+80f
+            ui.round(c,right-w,by+70f,w,26f,13f,glass)
+            ui.text(c,text,right-w/2,by+87f,10.5f,white,ui.bold,Paint.Align.CENTER)
         }
 
         val message=when{
@@ -1620,7 +1877,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         holdButton(c,20f,bottom,"Pull",false,g.reel==1||tutorial&&tutorialStep==1,HOLD_PULL,active)
         holdButton(c,104f,bottom,"Release",true,g.reel==-1||tutorial&&tutorialStep==2,HOLD_RELEASE,active)
 
-        if(g.duel){
+        if(g.duel&&!(g.battle&&g.autoCut)){
             val cx=336f;val cy=bottom+34f
             val ready=g.cutReady()&&!otherPaused
             val clock=android.os.SystemClock.elapsedRealtime()*1e-3f
@@ -1665,6 +1922,10 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         ui.text(c,"Paused",200f,y+56f,26f,white,ui.heavy,Paint.Align.CENTER)
         val o=g.opponent
         val summary=when{
+            g.festival->{
+                val left=ceil(g.timeLeft).toInt()
+                "Sky Festival  ·  Streak ${g.streak}  ·  "+String.format("%d:%02d left",left/60,left%60)
+            }
             o!=null->"${Tournament.roundName(o.round)}  ·  You ${g.points} : ${g.rival} ${o.name}"
             g.battle->"Level $played  ·  ${g.points} of ${g.goal} kites cut"
             g.duel->"Wi-Fi Duel  ·  You ${g.points} : ${g.rival} Friend"
@@ -1686,16 +1947,26 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
     private fun drawResult(c:Canvas,g:Flight){
         dim(c)
         val o=g.opponent
-        val buttons=if(g.battle&&g.won&&o==null)3 else 2
-        val rows=ArrayList<Pair<String,String>>(6)
+        val buttons=if(g.battle&&g.won&&o==null&&!g.festival)3 else 2
+        val rows=ArrayList<Pair<String,String>>(8)
         when{
+            g.festival->{
+                rows.add("Best streak" to if(newBest)"${g.bestStreak}  ·  New best!" else "${g.bestStreak}")
+                rows.add("Kites cut" to "${g.points}")
+                rows.add("Kites caught" to "${g.caught}")
+                if(g.slices>0)rows.add("Lines sliced" to "${g.slices}")
+                rows.add("Kites lost" to "${g.rival}")
+                rows.add("XP earned" to "+$resultXp")
+            }
             o!=null->{
                 rows.add("Kites caught" to "${g.caught}")
+                if(g.slices>0)rows.add("Lines sliced" to "${g.slices}")
                 if(titleWon)rows.add("Title bonus" to "+${Tournament.TITLE_XP} XP")
                 rows.add("XP earned" to "+$resultXp")
             }
             g.battle->{
                 rows.add("Kites caught" to "${g.caught}")
+                if(g.slices>0)rows.add("Lines sliced" to "${g.slices}")
                 rows.add("Kites lost" to "${g.rival}")
                 rows.add("XP earned" to "+$resultXp")
             }
@@ -1717,6 +1988,10 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         panel(c,y,h)
         val title:String;val subtitle:String
         when{
+            g.festival->{
+                title=if(g.won)"Festival star!" else "Festival over"
+                subtitle="Sky Festival  ·  A streak of ${g.goal} earns the star"
+            }
             o!=null->{
                 title=when{titleWon->"Tournament champion!";g.won->"You beat ${o.name}!";else->"${o.name} wins"}
                 subtitle=if(titleWon)"Season $playedSeason complete" else Tournament.roundName(playedRound)+"  ·  "+Tournament.styleNames[o.style]+" flyer"
@@ -1731,6 +2006,10 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         ui.text(c,title,200f,y+58f,25f,white,ui.heavy,Paint.Align.CENTER)
         ui.text(c,subtitle,200f,y+84f,13f,soft,ui.regular,Paint.Align.CENTER)
         when{
+            g.festival->{
+                ui.star(c,148f,y+124f,15f,if(g.won)sun else 0x40ffffff,g.won)
+                ui.text(c,"${g.bestStreak} in a row",214f,y+138f,32f,white,ui.heavy,Paint.Align.CENTER)
+            }
             o!=null->if(titleWon)ui.trophy(c,200f,y+126f,40f,sun)
                 else ui.text(c,"${g.points} : ${g.rival}",200f,y+138f,38f,white,ui.heavy,Paint.Align.CENTER)
             g.battle->for(i in 0..2)ui.star(c,154f+i*46f,y+124f,17f,if(i<stars)sun else 0x40ffffff,i<stars)
@@ -1750,6 +2029,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             }
             o!=null&&g.won->button(c,52f,by,296f,52f,"Next match",true,{x,yy,color->ui.play(c,x,yy,16f,color)}){startTournament()}
             o!=null->button(c,52f,by,296f,52f,"Try again",true,{x,yy,color->ui.restart(c,x,yy,18f,color)}){restart()}
+            g.festival->button(c,52f,by,296f,52f,"Fly again",true,{x,yy,color->ui.restart(c,x,yy,18f,color)}){startFestival()}
             g.battle&&g.won->{
                 button(c,52f,by,296f,52f,"Next level",true,{x,yy,color->ui.play(c,x,yy,16f,color)}){startBattle(played+1)}
                 by+=62f
@@ -1757,7 +2037,7 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             }
             g.battle->button(c,52f,by,296f,52f,"Try again",true,{x,yy,color->ui.restart(c,x,yy,18f,color)}){startBattle(played)}
             g.duel->button(c,52f,by,296f,52f,"New Wi-Fi room",true,{x,yy,color->ui.wifi(c,x,yy,18f,color)}){
-                room.open(fighter,::disconnected)
+                room.open(Kites.get(kiteType).agile,::disconnected)
             }
             else->button(c,52f,by,296f,52f,"Fly again",true,{x,yy,color->ui.restart(c,x,yy,18f,color)}){startGate(course)}
         }
@@ -1789,8 +2069,42 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
             !multiplayer&&game.duel&&e.pointerCount==2&&spool<0&&drag>=0->{
                 pinch=max(1f,hypot(e.getX(1)-e.getX(0),e.getY(1)-e.getY(0)))
                 pinchStart=zoom
+                reader.cancel()
             }
-            drag<0->{drag=id;steer(e,i)}
+            drag<0->{
+                drag=id
+                if(game.gestures)reader.down(x,y,touchSeconds(e.eventTime)) else steer(e,i)
+            }
+        }
+    }
+
+    /** Seconds since the view was made. Kept small so float time stays precise. */
+    private val epoch=android.os.SystemClock.uptimeMillis()
+    private fun touchSeconds(ms:Long)=(ms-epoch)*1e-3f
+
+    /** Applies a tap, swipe or press from the sky to the kite's nose. */
+    private fun gesture(code:Int,strength:Float){
+        val g=game
+        if(mode!=FLIGHT||otherPaused||!g.nose)return
+        when(code){
+            GestureReader.TAP,GestureReader.SWIPE_LEFT,GestureReader.SWIPE_RIGHT->{
+                val side=when(code){
+                    GestureReader.SWIPE_LEFT->-1
+                    GestureReader.SWIPE_RIGHT->1
+                    else->if(reader.startX<lens.x(g.x))-1 else 1
+                }
+                g.turn(side,code!=GestureReader.TAP)
+                if(tutorial&&tutorialStep==0){tutorialStep=1;tutorialClock=0f}
+            }
+            GestureReader.SWIPE_DOWN->{
+                g.swipePull(strength)
+                if(tutorial&&tutorialStep==1){tutorialStep=2;tutorialClock=0f}
+            }
+            GestureReader.SWIPE_UP->{
+                g.swipeGive(strength)
+                if(tutorial&&tutorialStep==2){tutorialStep=3;tutorialClock=0f}
+            }
+            GestureReader.HOLD->g.yank()
         }
     }
 
@@ -1798,18 +2112,29 @@ private class Sky(val host:Activity,val surface:GLSurfaceView,val rooftop:Roofto
         val i=e.actionIndex;val id=e.getPointerId(i)
         val x=e.getX(i)/scale-leftPad;val y=e.getY(i)/scale-topPad
         when(e.actionMasked){
-            MotionEvent.ACTION_CANCEL->{drag=-1;spool=-1;game.reel=0;pinch=0f;pressed=null;pressedPointer=-1}
+            MotionEvent.ACTION_CANCEL->{drag=-1;spool=-1;game.reel=0;pinch=0f;pressed=null;pressedPointer=-1;reader.cancel()}
             MotionEvent.ACTION_MOVE->if(mode==FLIGHT){
                 val j=if(drag>=0)e.findPointerIndex(drag) else -1
                 if(pinch>0&&e.pointerCount==2){
                     val d=hypot(e.getX(1)-e.getX(0),e.getY(1)-e.getY(0))
                     zoomTarget=(pinchStart*d/pinch).coerceIn(.85f,1.26f)
-                }else if(j>=0)steer(e,j)
+                }else if(j>=0){
+                    if(game.gestures){
+                        val moved=reader.move(e.getX(j)/scale-leftPad,e.getY(j)/scale-topPad,touchSeconds(e.eventTime))
+                        if(moved!=GestureReader.NONE)gesture(moved,reader.strength)
+                    }else steer(e,j)
+                }
             }
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{
                 if(mode==FLIGHT){
                     if(pinch>0){pinch=0f;drag=-1}
-                    if(id==drag)drag=-1
+                    if(id==drag){
+                        if(game.gestures){
+                            val lifted=reader.up(x,y,touchSeconds(e.eventTime))
+                            if(lifted!=GestureReader.NONE)gesture(lifted,reader.strength)
+                        }
+                        drag=-1
+                    }
                     if(id==spool){spool=-1;game.reel=0}
                 }else if(id==pressedPointer){
                     val target=hitAt(x,y)

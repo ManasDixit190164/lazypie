@@ -6,12 +6,12 @@ object Unlocks {
     const val LINE=1
     const val TAIL=2
     const val COLOR=3
-    // In display order: Classic, Fighter / Light, Standard, Strong / None, Short, Long /
-    // Original, Teal, Pink, Blue, Gold, Orange, Green, Purple.
+    // In display order: Classic, Fighter, Patang, Guddi, Tukkal / Light, Standard, Strong /
+    // None, Short, Long, Ribbons / Original, Teal, Pink, Blue, Gold, Orange, Green, Purple.
     private val costs=arrayOf(
-        intArrayOf(0,2500),
+        intArrayOf(0,2500,3500,6000,12000),
         intArrayOf(0,0,5000),
-        intArrayOf(0,0,1000),
+        intArrayOf(0,0,1000,3000),
         intArrayOf(0,0,500,1500,4000,7000,10000,15000))
 
     @JvmStatic fun count(category:Int)=costs[category].size
@@ -39,12 +39,12 @@ object Unlocks {
 }
 
 /**
- * What happened in one finished round, as needed by daily challenges. A tournament match is a
- * battle for cuts and catches, but it does not clear a Kite Battle level.
+ * What happened in one finished round, as needed by daily challenges. A tournament match or a
+ * Sky Festival is a battle for cuts and catches, but it does not clear a Kite Battle level.
  */
 class RoundResult @JvmOverloads constructor(val battle:Boolean,val duel:Boolean,val gate:Boolean,val won:Boolean,
                   val cuts:Int,val catches:Int,val lost:Int,val seconds:Int,val fighter:Boolean,
-                  val tournament:Boolean=false)
+                  val tournament:Boolean=false,val festival:Boolean=false)
 
 class Challenge(val type:Int,val target:Int,val reward:Int)
 
@@ -90,8 +90,8 @@ object Daily {
         val gain=when(challenge.type){
             CUT->if(round.battle||round.duel)round.cuts else 0
             CATCH->if(round.battle)round.catches else 0
-            CLEAR->if(round.battle&&round.won&&!round.tournament)1 else 0
-            PERFECT->if(round.battle&&round.won&&round.lost==0&&!round.tournament)1 else 0
+            CLEAR->if(round.battle&&round.won&&!round.tournament&&!round.festival)1 else 0
+            PERFECT->if(round.battle&&round.won&&round.lost==0&&!round.tournament&&!round.festival)1 else 0
             GATE->if(round.gate)1 else 0
             FAST_GATE->if(round.gate&&round.seconds<=FAST_SECONDS)1 else 0
             AIR->round.seconds
